@@ -1,0 +1,4 @@
+{
+  "css.lint.unknownAtRules": "ignore",
+  "cmake.sourceDirectory": "C:/civic__careee/node_modules/expo-modules-core/android"
+}
