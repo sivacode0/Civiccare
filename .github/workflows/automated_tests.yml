@@ -75,7 +75,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CivicCare-1200-Test-Reports
-          path: reports/*.xlsx
+          path: |
+            reports/api_test_report.xlsx
+            reports/selenium_test_report.xlsx
+            reports/load_test_report.xlsx
+            reports/vulnerability_test_report.xlsx
+          if-no-files-found: error
           retention-days: 30
 
       - name: Generate GitHub Actions Job Summary
