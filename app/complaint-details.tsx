@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert, Platform, TextInput } from 'react-native';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import StatusBadge from '../components/StatusBadge';
@@ -9,6 +9,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { complaintService } from '../services/complaintService';
 import { adminService, AdminUser } from '../services/adminService';
 import { useAuth } from '../context/AuthContext';
+import { resolveImageUrl } from '../utils/image';
 import { api } from '../services/api';
 import { Complaint } from '../types/complaint';
 import { handleApiError } from '../services/api';
@@ -23,8 +24,10 @@ import {
   User as UserIcon,
   Check,
   Edit3,
-  Trash
+  Trash,
+  Star
 } from 'lucide-react-native';
+import { Config } from '../constants/config';
 
 const STATUS_OPTIONS = [
   { label: 'Submitted', value: 'SUBMITTED' },
@@ -53,7 +56,31 @@ export default function ComplaintDetails() {
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [selectedAdminId, setSelectedAdminId] = useState<number | null>(null);
+  // Feedback states
+  const [rating, setRating] = useState(0);
+  const [result, setResult] = useState<'yes' | 'partially' | 'no'>('yes');
+  const [comment, setComment] = useState('');
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
   const [updating, setUpdating] = useState(false);
+
+  const submitFeedback = async () => {
+    if (!complaint) return;
+    setFeedbackLoading(true);
+    setFeedbackError('');
+    try {
+      await complaintService.submitFeedback(complaint.id, {
+        rating,
+        result,
+        comment,
+      });
+      Alert.alert('Success', 'Feedback submitted successfully.');
+    } catch (err: any) {
+      setFeedbackError(handleApiError(err));
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
 
   const fetchDetails = async () => {
     if (!id) return;
@@ -87,26 +114,42 @@ export default function ComplaintDetails() {
   };
 
   const handleDelete = () => {
-    Alert.alert(
-      "Delete Complaint",
-      "Are you sure you want to delete this complaint? This action cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Delete", 
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await api.delete(`/complaints/${id}`);
-              Alert.alert("Success", "Complaint deleted successfully.");
-              router.replace('/(tabs)/history');
-            } catch (err) {
-              Alert.alert("Error", handleApiError(err));
-            }
-          }
+    const performDelete = async () => {
+      try {
+        await api.delete(`/complaints/${id}`);
+        if (Platform.OS === 'web') {
+          window.alert("Complaint deleted successfully.");
+        } else {
+          Alert.alert("Success", "Complaint deleted successfully.");
         }
-      ]
-    );
+        router.replace('/(tabs)/history');
+      } catch (err) {
+        if (Platform.OS === 'web') {
+          window.alert(handleApiError(err));
+        } else {
+          Alert.alert("Error", handleApiError(err));
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (window.confirm("Are you sure you want to delete this complaint? This action cannot be undone.")) {
+        performDelete();
+      }
+    } else {
+      Alert.alert(
+        "Delete Complaint",
+        "Are you sure you want to delete this complaint? This action cannot be undone.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { 
+            text: "Delete", 
+            style: "destructive",
+            onPress: performDelete
+          }
+        ]
+      );
+    }
   };
 
   const handleAdminUpdate = async () => {
@@ -194,10 +237,22 @@ export default function ComplaintDetails() {
               </TouchableOpacity>
             </View>
           )}
-          {/* Category and status badge */}
+          {/* Ref Number & Status Header */}
+          <View style={styles.refHeaderCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {complaint.is_emergency || complaint.is_critical ? (
+                <View style={styles.emergencyTagBadge}>
+                  <Text style={styles.emergencyTagBadgeText}>EMERGENCY</Text>
+                </View>
+              ) : null}
+              <Text style={styles.refNumberTitle}>{complaint.complaint_number || `#${complaint.id}`}</Text>
+            </View>
+            <StatusBadge status={complaint.status} />
+          </View>
+
+          {/* Category */}
           <View style={styles.rowBetween}>
             <Text style={styles.category}>{complaint.category}</Text>
-            <StatusBadge status={complaint.status} />
           </View>
 
           {/* Title */}
@@ -218,6 +273,49 @@ export default function ComplaintDetails() {
             </View>
           </View>
 
+          {/* Department, Officer & SLA Information Card */}
+          <View style={styles.deptSlaCard}>
+            <View style={styles.deptSlaRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.deptSlaLabel}>Assigned Department</Text>
+                <Text style={styles.deptSlaValue}>{complaint.department || 'General Municipal Services'}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.deptSlaLabel}>Assigned Officer</Text>
+                <Text style={styles.deptSlaValue}>
+                  {complaint.assigned_officer?.name || 'Pending Assignment'}
+                </Text>
+              </View>
+            </View>
+
+            {complaint.due_date && (
+              <View style={[styles.deptSlaRow, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.deptSlaLabel}>SLA Target Resolution</Text>
+                  <Text style={styles.deptSlaValue}>{formatFullDate(complaint.due_date)}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.deptSlaLabel}>SLA Compliance</Text>
+                  <View style={[
+                    styles.slaBadge,
+                    complaint.sla_status === 'OVERDUE' ? { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: '#ef4444' } :
+                    complaint.sla_status === 'DUE SOON' ? { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderColor: '#f59e0b' } :
+                    { backgroundColor: 'rgba(16, 185, 129, 0.15)', borderColor: '#10b981' }
+                  ]}>
+                    <Text style={[
+                      styles.slaBadgeText,
+                      complaint.sla_status === 'OVERDUE' ? { color: '#ef4444' } :
+                      complaint.sla_status === 'DUE SOON' ? { color: '#f59e0b' } :
+                      { color: '#10b981' }
+                    ]}>
+                      {complaint.sla_status || 'ON TIME'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+
           <View style={styles.divider} />
 
           {/* Description */}
@@ -232,12 +330,26 @@ export default function ComplaintDetails() {
           </View>
 
           {/* Image */}
-          {complaint.imageUri && (
-            <View style={styles.imageContainer}>
-              <Text style={styles.sectionTitle}>{t('UploadPhoto')}</Text>
-              <Image source={{ uri: complaint.imageUri }} style={styles.evidenceImage as any} resizeMode="cover" />
-            </View>
-          )}
+          {complaint.imageUri && (() => {
+            const constructedUri = resolveImageUrl(complaint.imageUri);
+            
+            console.log(`[Diagnostic] Detail View - Stored image path: ${complaint.imageUri}`);
+            console.log(`[Diagnostic] Detail View - Stored image path: ${complaint.imageUri}`);
+            console.log(`[Diagnostic] Detail View - Constructed URL: ${constructedUri}`);
+
+            return (
+              <View style={styles.imageContainer}>
+                <Text style={styles.sectionTitle}>{t('UploadPhoto')}</Text>
+                <Image 
+                  source={{ uri: constructedUri }} 
+                  style={styles.evidenceImage as any} 
+                  resizeMode="cover" 
+                  onLoad={() => console.log(`[Diagnostic] Detail View Image loaded successfully`)}
+                  onError={(e) => console.log(`[Diagnostic] Detail View Image failed to load:`, e.nativeEvent)}
+                />
+              </View>
+            );
+          })()}
 
           {/* AI Analysis Result */}
           {complaint.ai && (
@@ -341,6 +453,56 @@ export default function ComplaintDetails() {
                   </View>
                 </View>
               ))}
+            </View>
+          )}
+
+          {/* Resolution Feedback */}
+          {complaint && complaint.status === 'Resolved' && (
+            <View style={styles.feedbackContainer}>
+              <Text style={styles.sectionTitle}>{t('ResolutionFeedback')}</Text>
+              {/* Rating Stars */}
+              <View style={styles.ratingRow}>
+                {[1,2,3,4,5].map(num => (
+                  <TouchableOpacity key={num} onPress={() => setRating(num)} activeOpacity={0.7}>
+                    <Star size={24} color={num <= rating ? Colors.primary : Colors.secondaryText} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {/* Result Selector */}
+              <View style={styles.resultRow}>
+                {(['yes','partially','no'] as const).map(val => (
+                  <TouchableOpacity
+                    key={val}
+                    onPress={() => setResult(val)}
+                    style={[styles.resultChip, result === val && {backgroundColor: Colors.primary}]}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.resultChipText, result === val && {color:'#fff'}]}>
+                      {val.charAt(0).toUpperCase() + val.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {/* Optional comment */}
+              <TextInput
+                placeholder={t('AdditionalComments')}
+                value={comment}
+                onChangeText={setComment}
+                multiline
+                style={styles.commentInput}
+              />
+              {feedbackError ? <Text style={styles.errorText}>{feedbackError}</Text> : null}
+              <TouchableOpacity
+                style={[styles.submitBtn, {backgroundColor: Colors.success}]}
+                onPress={submitFeedback}
+                disabled={feedbackLoading}
+                activeOpacity={0.8}
+              >
+                {feedbackLoading
+                  ? <ActivityIndicator color="#fff" />
+                  : <Text style={styles.submitBtnText}>{t('SubmitFeedback')}</Text>
+                }
+              </TouchableOpacity>
             </View>
           )}
 
@@ -479,6 +641,34 @@ const getStyles = (Colors: any) => StyleSheet.create({
   scrollContent: {
     padding: 24,
     paddingBottom: 80,
+  },
+  refHeaderCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  refNumberTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.primary,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  emergencyTagBadge: {
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
+  emergencyTagBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
   },
   rowBetween: {
     flexDirection: 'row',
@@ -640,6 +830,45 @@ const getStyles = (Colors: any) => StyleSheet.create({
   },
   timelineLeft: {
     alignItems: 'center',
+  },
+  deptSlaCard: {
+    backgroundColor: Colors.secondaryCard,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  deptSlaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  deptSlaLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondaryText,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 3,
+  },
+  deptSlaValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  slaBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  slaBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   timelineDot: {
     width: 22,
@@ -813,5 +1042,65 @@ const getStyles = (Colors: any) => StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
     color: '#ffffff',
+  },
+  // Feedback UI styles
+  feedbackContainer: {
+    marginTop: 20,
+    padding: 16,
+    backgroundColor: Colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 12,
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  resultRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  resultChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.secondaryCard,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  resultChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.secondaryText,
+  },
+  commentInput: {
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    padding: 8,
+    fontSize: 14,
+    color: Colors.text,
+    backgroundColor: Colors.card,
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  errorText: {
+    color: Colors.error,
+    fontSize: 12,
+    marginBottom: 8,
+  },
+  submitBtn: {
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  submitBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
   },
 });

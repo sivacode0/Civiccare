@@ -75,10 +75,10 @@ async function main() {
     if (!hasModel) throw new Error('qwen2.5:3b model not found');
   });
 
-  // We need a user to test. Let's use the seeded demo user.
+  // We need a user to test. Let's use the registered real citizen user.
   let tokenA;
   try {
-    tokenA = await loginUser('user@civic.com', 'password123');
+    tokenA = await loginUser('sivasaikoduru@gmail.com', 'password123');
   } catch (e) {
     console.error('Failed to login User A. Cannot proceed with auth tests.');
     process.exit(1);
@@ -109,7 +109,7 @@ async function main() {
   // Test 6: Account details come from authenticated database user
   await runTest('6. Account details come from authenticated database user', async () => {
     const res = await chat(tokenA, 'What is my email?');
-    if (!res.response.includes('user@civic.com')) throw new Error('Did not return correct email');
+    if (!res.response.includes('sivasaikoduru@gmail.com')) throw new Error('Did not return correct email');
   });
 
   // Test 7: Correct greeting for 9 AM, 2 PM, 6 PM, 11 PM

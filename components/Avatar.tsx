@@ -2,6 +2,8 @@ import React from 'react';
 import { View, Text, Image, StyleSheet, ViewStyle } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 
+import { resolveImageUrl } from '../utils/image';
+
 interface AvatarProps {
   name?: string;
   imageUri?: string;
@@ -32,9 +34,10 @@ export default function Avatar({ name = 'User', imageUri, size = 40, style }: Av
   ];
 
   if (imageUri) {
+    const resolved = resolveImageUrl(imageUri) || imageUri;
     return (
       <Image
-        source={{ uri: imageUri }}
+        source={{ uri: resolved }}
         style={avatarStyles as any}
         resizeMode="cover"
       />

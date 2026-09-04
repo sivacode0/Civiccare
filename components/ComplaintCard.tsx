@@ -5,6 +5,7 @@ import { Complaint } from '../types/complaint';
 import StatusBadge from './StatusBadge';
 import { MapPin, Calendar, AlertTriangle } from 'lucide-react-native';
 import Card from './Card';
+import { resolveImageUrl } from '../utils/image';
 
 interface ComplaintCardProps {
   complaint: Complaint;
@@ -51,13 +52,23 @@ export default function ComplaintCard({ complaint, onPress }: ComplaintCardProps
         {complaint.description}
       </Text>
 
-      {complaint.imageUri && (
-        <Image 
-          source={{ uri: complaint.imageUri }} 
-          style={styles.image} 
-          resizeMode="cover"
-        />
-      )}
+      {complaint.imageUri && (() => {
+        const constructedUri = resolveImageUrl(complaint.imageUri);
+          
+        console.log(`[Diagnostic] Complaint ID: ${complaint.id}`);
+        console.log(`[Diagnostic] Stored image path: ${complaint.imageUri}`);
+        console.log(`[Diagnostic] Constructed image URL: ${constructedUri}`);
+        
+        return (
+          <Image 
+            source={{ uri: constructedUri }} 
+            style={styles.image as any} 
+            resizeMode="cover"
+            onLoad={() => console.log(`[Diagnostic] Image loaded successfully: ${constructedUri}`)}
+            onError={(e) => console.log(`[Diagnostic] Image failed to load: ${constructedUri}, error:`, e.nativeEvent)}
+          />
+        );
+      })()}
 
       <View style={styles.divider} />
 

@@ -1,13 +1,17 @@
 import { Platform } from 'react-native';
 import { api } from './api';
 import { Complaint, CreateComplaintInput } from '../types/complaint';
-import { AIAnalysisResult, AIPredictionDetails } from '../types/ai';
 
 export const complaintService = {
   getComplaints: async (userId?: string): Promise<Complaint[]> => {
     const response = await api.get<Complaint[]>('/complaints', {
       params: userId ? { userId } : {},
     });
+    return response.data;
+  },
+
+  getMyComplaints: async (params?: { page?: number; limit?: number; search?: string; status?: string; category?: string }): Promise<Complaint[]> => {
+    const response = await api.get<Complaint[]>('/complaints/my', { params });
     return response.data;
   },
 
@@ -21,12 +25,84 @@ export const complaintService = {
     return response.data;
   },
 
+  // Emergency report creation (high priority, emergency flag)
+  createEmergencyReport: async (input: CreateComplaintInput): Promise<Complaint> => {
+    // Force priority to HIGH and set emergency flag via backend logic
+    const payload = {
+      ...input,
+      priority: 'HIGH' as any,
+    };
+    const response = await api.post<Complaint>('/emergency-reports', payload);
+    return response.data;
+  },
+
+  uploadComplaintImage: async (imageUri: string): Promise<string> => {
+    if (!imageUri) throw new Error('Image URI is required for upload.');
+
+    const formData = new FormData();
+    const filename = imageUri.split('/').pop() || 'photo.jpg';
+    const match = /\.(\w+)$/.exec(filename);
+    const type = match ? `image/${match[1]}` : `image/jpeg`;
+    
+    if (Platform.OS === 'web') {
+      const response = await fetch(imageUri);
+      const blob = await response.blob();
+      formData.append('complaintImage', blob, filename);
+    } else {
+      formData.append('complaintImage', {
+        uri: imageUri,
+        name: filename,
+        type,
+      } as any);
+    }
+
+    const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+    const SecureStore = require('expo-secure-store');
+    const { Config } = require('../constants/config');
+    
+    const token = Platform.OS === 'web'
+      ? await AsyncStorage.getItem('auth_token')
+      : await SecureStore.getItemAsync('auth_token');
+      
+    const fetchResponse = await fetch(`${Config.API_URL}/complaints/upload-image`, {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'Accept': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      },
+    });
+
+    if (!fetchResponse.ok) {
+      const errorData = await fetchResponse.json().catch(() => ({}));
+      throw new Error(errorData.detail || errorData.message || 'Image upload failed.');
+    }
+
+    const data = await fetchResponse.json();
+    return data.image_url;
+  },
+
   updateComplaintStatus: async (
     id: string, 
     status: string, 
     message?: string
   ): Promise<Complaint> => {
     const response = await api.put<Complaint>(`/complaints/${id}`, { status, message });
+    return response.data;
+  },
+
+  updateComplaintGeneral: async (
+    id: string,
+    payload: {
+      status?: string;
+      assigned_admin_id?: number;
+      department?: string;
+      priority?: string;
+      remark?: string;
+      is_public_remark?: boolean;
+    }
+  ): Promise<Complaint> => {
+    const response = await api.put<Complaint>(`/complaints/${id}`, payload);
     return response.data;
   },
 
@@ -58,60 +134,8 @@ export const complaintService = {
     return response.data;
   },
 
-  analyzeImage: async (imageUri: string): Promise<AIAnalysisResult> => {
-    // Check if we have image, otherwise throw
-    if (!imageUri) {
-      throw new Error('Image URI is required for analysis.');
-    }
-    
-    // Prepare form data for image upload
-    const formData = new FormData();
-    const filename = imageUri.split('/').pop() || 'photo.jpg';
-    const match = /\.(\w+)$/.exec(filename);
-    const type = match ? `image/${match[1]}` : `image/jpeg`;
-    
-    if (Platform.OS === 'web') {
-      const response = await fetch(imageUri);
-      const blob = await response.blob();
-      formData.append('image', blob, filename);
-    } else {
-      // In React Native, FormData requires this specific object structure
-      formData.append('image', {
-        uri: imageUri,
-        name: filename,
-        type,
-      } as any);
-    }
-
-    // Use native fetch to avoid axios serializing the FormData object on React Native
-    const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-    const SecureStore = require('expo-secure-store');
-    const { Config } = require('../constants/config');
-    
-    const token = Platform.OS === 'web'
-      ? await AsyncStorage.getItem('auth_token')
-      : await SecureStore.getItemAsync('auth_token');
-      
-    const fetchResponse = await fetch(`${Config.API_URL}/analyze-image`, {
-      method: 'POST',
-      body: formData,
-      headers: {
-        'Accept': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-      },
-    });
-
-    if (!fetchResponse.ok) {
-      const errorData = await fetchResponse.json().catch(() => ({}));
-      throw new Error(errorData.detail || errorData.message || 'Image analysis failed.');
-    }
-
-    const data = await fetchResponse.json();
-    return data;
-  },
-
-  getAiPredictions: async (): Promise<AIPredictionDetails> => {
-    const response = await api.get<AIPredictionDetails>('/ai-predictions');
+  submitFeedback: async (complaintId: string, payload: { rating: number; result: 'yes' | 'partially' | 'no'; comment?: string }) => {
+    const response = await api.post(`/complaints/${complaintId}/feedback`, payload);
     return response.data;
-  }
+  },
 };

@@ -1,11 +1,45 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  ScrollView, 
+  TouchableOpacity, 
+  TextInput, 
+  ActivityIndicator, 
+  RefreshControl,
+  Image,
+  Modal,
+  Platform,
+  useWindowDimensions 
+} from 'react-native';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { adminService, AdminComplaintSummary } from '../../services/adminService';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Search, Filter, HelpCircle, Calendar, AlertTriangle } from 'lucide-react-native';
+import AdminLayout from '../../components/AdminLayout';
+import Avatar from '../../components/Avatar';
+import { resolveImageUrl } from '../../utils/image';
+import { 
+  Search, 
+  Filter, 
+  RefreshCw, 
+  AlertTriangle, 
+  Siren, 
+  ChevronLeft, 
+  ChevronRight,
+  X,
+  User as UserIcon,
+  Phone,
+  Mail,
+  MapPin,
+  Calendar,
+  Eye,
+  Check,
+  RotateCcw,
+  MessageSquare,
+  ShieldAlert
+} from 'lucide-react-native';
 
 const CATEGORIES = ['All', 'Road Damage', 'Garbage / Waste', 'Street Light', 'Water Supply', 'Drainage', 'Sewage', 'Public Transport', 'Traffic', 'Electricity', 'Public Safety'];
 const STATUSES = ['All', 'SUBMITTED', 'UNDER_REVIEW', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'];
@@ -15,34 +49,75 @@ export default function AdminComplaints() {
   const { colors: Colors } = useTheme();
   const { t } = useLanguage();
   const styles = React.useMemo(() => getStyles(Colors), [Colors]);
-
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
 
   // States
   const [complaints, setComplaints] = useState<AdminComplaintSummary[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [limit] = useState(10);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const [searchQuery, setSearchQuery] = useState('');
+  // Filters
   const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedPriority, setSelectedPriority] = useState('All');
+  const [isEmergencyOnly, setIsEmergencyOnly] = useState(false);
+  const [isCriticalOnly, setIsCriticalOnly] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
-  const fetchComplaints = async (silent = false) => {
+  // Detail Modal States
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [activeComplaint, setActiveComplaint] = useState<any>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [newStatus, setNewStatus] = useState('');
+  const [adminRemarks, setAdminRemarks] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [statusSuccessMessage, setStatusSuccessMessage] = useState('');
+
+  // Debounced search
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setSearchQuery(searchInput);
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(handler);
+  }, [searchInput]);
+
+  const fetchComplaints = async (pageNumber = page, silent = false) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const filters: any = {};
+      const filters: any = {
+        page: pageNumber,
+        limit,
+      };
       if (searchQuery.trim()) filters.search = searchQuery.trim();
       if (selectedCategory !== 'All') filters.category = selectedCategory;
       if (selectedStatus !== 'All') filters.status = selectedStatus;
       if (selectedPriority !== 'All') filters.priority = selectedPriority;
-      
-      const data = await adminService.getComplaints(filters);
-      setComplaints(data);
+      if (isEmergencyOnly) filters.is_emergency = true;
+      if (isCriticalOnly) filters.is_critical = true;
+
+      const res = await adminService.getComplaints(filters);
+      if (res && res.complaints) {
+        setComplaints(res.complaints);
+        setTotal(res.total || res.complaints.length);
+        setPage(res.page || pageNumber);
+        setTotalPages(res.total_pages || 1);
+      } else if (Array.isArray(res)) {
+        setComplaints(res);
+        setTotal(res.length);
+        setPage(1);
+        setTotalPages(1);
+      }
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load complaints.');
     } finally {
@@ -52,16 +127,57 @@ export default function AdminComplaints() {
   };
 
   useEffect(() => {
-    fetchComplaints();
-  }, [searchQuery, selectedCategory, selectedStatus, selectedPriority]);
-
-  const handleSearch = () => {
-    setSearchQuery(searchInput);
-  };
+    fetchComplaints(page);
+  }, [page, searchQuery, selectedCategory, selectedStatus, selectedPriority, isEmergencyOnly, isCriticalOnly]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchComplaints(true);
+    fetchComplaints(page, true);
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    setSearchQuery('');
+    setSelectedCategory('All');
+    setSelectedStatus('All');
+    setSelectedPriority('All');
+    setIsEmergencyOnly(false);
+    setIsCriticalOnly(false);
+    setPage(1);
+  };
+
+  const openDetailModal = async (complaintId: string) => {
+    setDetailModalVisible(true);
+    setDetailLoading(true);
+    setStatusSuccessMessage('');
+    setAdminRemarks('');
+    try {
+      const data = await adminService.getComplaint(complaintId);
+      setActiveComplaint(data);
+      setNewStatus(data.status);
+    } catch (err: any) {
+      console.error(err);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleUpdateStatus = async () => {
+    if (!activeComplaint) return;
+    setUpdatingStatus(true);
+    setStatusSuccessMessage('');
+    try {
+      await adminService.updateComplaintStatus(activeComplaint.id, newStatus, adminRemarks);
+      setStatusSuccessMessage(`Status updated to ${newStatus} successfully.`);
+      setAdminRemarks('');
+      const updated = await adminService.getComplaint(activeComplaint.id);
+      setActiveComplaint(updated);
+      fetchComplaints(page, true);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Failed to update complaint status.');
+    } finally {
+      setUpdatingStatus(false);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -94,210 +210,595 @@ export default function AdminComplaints() {
     }
   };
 
-  const formatShortDate = (isoString: string) => {
+  const formatDate = (isoString?: string) => {
+    if (!isoString) return 'N/A';
     try {
       const d = new Date(isoString);
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     } catch {
-      return '';
+      return isoString;
     }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <ArrowLeft size={24} color={Colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Manage Tickets</Text>
-        <TouchableOpacity 
-          onPress={() => setShowFilters(!showFilters)} 
-          style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
-        >
-          <Filter size={20} color={showFilters ? '#ffffff' : Colors.text} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Input */}
-      <View style={styles.searchSection}>
-        <View style={styles.searchContainer}>
-          <Search size={18} color={Colors.secondaryText} style={styles.searchIcon} />
-          <TextInput
-            placeholder="Search by Title, ID, or Location..."
-            placeholderTextColor={Colors.secondaryText}
-            value={searchInput}
-            onChangeText={setSearchInput}
-            onSubmitEditing={handleSearch}
-            style={styles.searchInput}
-            autoCorrect={false}
-          />
-          <TouchableOpacity onPress={handleSearch} style={styles.searchBtn}>
-            <Text style={styles.searchBtnText}>Search</Text>
-          </TouchableOpacity>
+    <AdminLayout>
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+      >
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.title}>COMPLAINTS MANAGEMENT</Text>
+            <Text style={styles.subtitle}>Review, filter, and manage municipal complaint tickets.</Text>
+          </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity style={styles.refreshBtn} onPress={() => fetchComplaints(page)}>
+              <RefreshCw size={16} color={Colors.text} />
+              <Text style={styles.refreshBtnText}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
 
-      {/* Filters Section */}
-      {showFilters && (
-        <View style={styles.filterSection}>
-          {/* Category Filter */}
-          <Text style={styles.filterLabel}>Category</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-            {CATEGORIES.map(cat => (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => setSelectedCategory(cat)}
-                style={[styles.chip, selectedCategory === cat && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, selectedCategory === cat && styles.chipTextActive]}>{cat}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Status Filter */}
-          <Text style={styles.filterLabel}>Status</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-            {STATUSES.map(stat => (
-              <TouchableOpacity
-                key={stat}
-                onPress={() => setSelectedStatus(stat)}
-                style={[styles.chip, selectedStatus === stat && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, selectedStatus === stat && styles.chipTextActive]}>
-                  {stat.replace('_', ' ')}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Priority Filter */}
-          <Text style={styles.filterLabel}>Priority</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
-            {PRIORITIES.map(prio => (
-              <TouchableOpacity
-                key={prio}
-                onPress={() => setSelectedPriority(prio)}
-                style={[styles.chip, selectedPriority === prio && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, selectedPriority === prio && styles.chipTextActive]}>{prio}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Complaints List */}
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={Colors.primaryLight} />
-        </View>
-      ) : error ? (
-        <View style={styles.centerContainer}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={() => fetchComplaints()}>
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryLight} />
-          }
-        >
-          {complaints.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <HelpCircle size={48} color={Colors.secondaryText} />
-              <Text style={styles.emptyText}>No matching tickets found.</Text>
+        {/* Search and Filters Bar */}
+        <View style={styles.controlBox}>
+          <View style={styles.searchBarRow}>
+            <View style={styles.searchContainer}>
+              <Search size={18} color={Colors.secondaryText} style={styles.searchIcon} />
+              <TextInput
+                placeholder="Search report #, title, location, or citizen name/email/phone..."
+                placeholderTextColor={Colors.secondaryText}
+                value={searchInput}
+                onChangeText={setSearchInput}
+                style={styles.searchInput}
+                autoCorrect={false}
+              />
+              {searchInput ? (
+                <TouchableOpacity onPress={() => setSearchInput('')} style={styles.clearSearchBtn}>
+                  <X size={16} color={Colors.secondaryText} />
+                </TouchableOpacity>
+              ) : null}
             </View>
-          ) : (
-            complaints.map(item => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.complaintCard}
-                onPress={() => router.push({
-                  pathname: '/complaint-details',
-                  params: { id: item.id }
-                })}
-                activeOpacity={0.7}
-              >
-                <View style={styles.cardHeader}>
-                  <Text style={styles.ticketNum}>{item.complaint_number}</Text>
-                  <View style={[styles.badge, { backgroundColor: getStatusColor(item.status) + '15' }]}>
-                    <Text style={[styles.badgeText, { color: getStatusColor(item.status) }]}>
-                      {item.status.replace('_', ' ')}
+
+            <TouchableOpacity 
+              style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
+              onPress={() => setShowFilters(!showFilters)}
+            >
+              <Filter size={18} color={showFilters ? '#ffffff' : Colors.text} />
+              <Text style={[styles.filterToggleText, showFilters && { color: '#ffffff' }]}>Filters</Text>
+            </TouchableOpacity>
+
+            {(selectedCategory !== 'All' || selectedStatus !== 'All' || selectedPriority !== 'All' || isEmergencyOnly || isCriticalOnly || searchQuery) && (
+              <TouchableOpacity style={styles.resetBtn} onPress={handleResetFilters}>
+                <RotateCcw size={16} color={Colors.error} />
+                <Text style={styles.resetBtnText}>Reset</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {showFilters && (
+            <View style={styles.expandedFilters}>
+              {/* Emergency & Critical Toggles */}
+              <View style={styles.toggleRow}>
+                <TouchableOpacity 
+                  style={[styles.toggleChip, isEmergencyOnly && styles.toggleChipEmergency]} 
+                  onPress={() => { setIsEmergencyOnly(!isEmergencyOnly); setPage(1); }}
+                >
+                  <Siren size={14} color={isEmergencyOnly ? '#FFF' : Colors.error} />
+                  <Text style={[styles.toggleChipText, isEmergencyOnly && { color: '#FFF' }]}>Emergency Only</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={[styles.toggleChip, isCriticalOnly && styles.toggleChipCritical]} 
+                  onPress={() => { setIsCriticalOnly(!isCriticalOnly); setPage(1); }}
+                >
+                  <AlertTriangle size={14} color={isCriticalOnly ? '#FFF' : Colors.error} />
+                  <Text style={[styles.toggleChipText, isCriticalOnly && { color: '#FFF' }]}>Critical Only</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Status Filters */}
+              <Text style={styles.filterLabel}>Status</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+                {STATUSES.map(st => (
+                  <TouchableOpacity
+                    key={st}
+                    style={[styles.chip, selectedStatus === st && styles.chipActive]}
+                    onPress={() => { setSelectedStatus(st); setPage(1); }}
+                  >
+                    <Text style={[styles.chipText, selectedStatus === st && styles.chipTextActive]}>
+                      {st.replace('_', ' ')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Priority Filters */}
+              <Text style={styles.filterLabel}>Priority</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+                {PRIORITIES.map(pr => (
+                  <TouchableOpacity
+                    key={pr}
+                    style={[styles.chip, selectedPriority === pr && styles.chipActive]}
+                    onPress={() => { setSelectedPriority(pr); setPage(1); }}
+                  >
+                    <Text style={[styles.chipText, selectedPriority === pr && styles.chipTextActive]}>{pr}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Category Filters */}
+              <Text style={styles.filterLabel}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+                {CATEGORIES.map(cat => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.chip, selectedCategory === cat && styles.chipActive]}
+                    onPress={() => { setSelectedCategory(cat); setPage(1); }}
+                  >
+                    <Text style={[styles.chipText, selectedCategory === cat && styles.chipTextActive]}>{cat}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+
+        {/* Content Area */}
+        {loading ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={Colors.primary} />
+            <Text style={styles.loadingText}>Loading complaints database...</Text>
+          </View>
+        ) : error ? (
+          <View style={styles.centerBox}>
+            <AlertTriangle size={36} color={Colors.error} />
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => fetchComplaints(page)}>
+              <Text style={styles.retryBtnText}>Retry Load</Text>
+            </TouchableOpacity>
+          </View>
+        ) : complaints.length === 0 ? (
+          <View style={styles.centerBox}>
+            <MessageSquare size={40} color={Colors.secondaryText} />
+            <Text style={styles.emptyTitle}>No Complaints Found</Text>
+            <Text style={styles.emptySubtitle}>Try adjusting your search terms or filter selections.</Text>
+          </View>
+        ) : isDesktop ? (
+          /* Desktop Table View */
+          <View style={styles.tableContainer}>
+            <View style={styles.tableHeaderRow}>
+              <Text style={[styles.th, { flex: 1.2 }]}>REPORT #</Text>
+              <Text style={[styles.th, { flex: 2 }]}>CITIZEN</Text>
+              <Text style={[styles.th, { flex: 2.2 }]}>TITLE & CATEGORY</Text>
+              <Text style={[styles.th, { flex: 1.8 }]}>LOCATION</Text>
+              <Text style={[styles.th, { flex: 1.2 }]}>PRIORITY</Text>
+              <Text style={[styles.th, { flex: 1.4 }]}>STATUS</Text>
+              <Text style={[styles.th, { flex: 1.2 }]}>SUBMITTED</Text>
+              <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>ACTION</Text>
+            </View>
+
+            {complaints.map((item, idx) => (
+              <View key={item.id} style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}>
+                {/* Report Number */}
+                <View style={{ flex: 1.2 }}>
+                  <Text style={styles.reportNum}>{item.complaint_number || `#${item.id}`}</Text>
+                  {item.is_emergency && (
+                    <View style={styles.emergencyTag}>
+                      <Siren size={10} color="#FFF" />
+                      <Text style={styles.emergencyTagText}>EMERGENCY</Text>
+                    </View>
+                  )}
+                  {item.is_critical && !item.is_emergency && (
+                    <View style={styles.criticalTag}>
+                      <AlertTriangle size={10} color="#FFF" />
+                      <Text style={styles.criticalTagText}>CRITICAL</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Citizen Info */}
+                <View style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Avatar
+                    name={item.citizen?.full_name || item.citizen?.name || 'Citizen'}
+                    imageUri={item.citizen?.profile_image}
+                    size={36}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.citizenName} numberOfLines={1}>
+                      {item.citizen?.full_name || item.citizen?.name || 'Anonymous Citizen'}
+                    </Text>
+                    <Text style={styles.citizenContact} numberOfLines={1}>
+                      {item.citizen?.email || item.citizen?.phone || 'No contact info'}
                     </Text>
                   </View>
                 </View>
 
-                <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
-                <Text style={styles.address} numberOfLines={1}>{item.address}</Text>
+                {/* Title & Category */}
+                <View style={{ flex: 2.2, paddingRight: 8 }}>
+                  <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+                  <Text style={styles.itemCategory}>{item.category}</Text>
+                </View>
 
-                <View style={styles.cardFooter}>
-                  <View style={styles.metaCol}>
-                    <Text style={styles.categoryLabel}>{item.category}</Text>
+                {/* Location */}
+                <View style={{ flex: 1.8, paddingRight: 8 }}>
+                  <Text style={styles.itemAddress} numberOfLines={1}>{item.address || item.location || 'Municipal Area'}</Text>
+                </View>
+
+                {/* Priority */}
+                <View style={{ flex: 1.2 }}>
+                  <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(item.priority) + '20', borderColor: getPriorityColor(item.priority) }]}>
+                    <Text style={[styles.priorityText, { color: getPriorityColor(item.priority) }]}>{item.priority}</Text>
                   </View>
-                  <View style={styles.metaRow}>
-                    <View style={styles.prioWrapper}>
-                      <AlertTriangle size={12} color={getPriorityColor(item.priority)} />
-                      <Text style={[styles.prioText, { color: getPriorityColor(item.priority) }]}>
-                        {item.priority}
-                      </Text>
+                </View>
+
+                {/* Status */}
+                <View style={{ flex: 1.4 }}>
+                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20', borderColor: getStatusColor(item.status) }]}>
+                    <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status.replace('_', ' ')}</Text>
+                  </View>
+                </View>
+
+                {/* Date */}
+                <View style={{ flex: 1.2 }}>
+                  <Text style={styles.dateText}>{formatDate(item.createdAt || item.created_at)}</Text>
+                </View>
+
+                {/* Action */}
+                <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                  <TouchableOpacity style={styles.viewBtn} onPress={() => openDetailModal(item.id)}>
+                    <Eye size={14} color="#FFF" />
+                    <Text style={styles.viewBtnText}>View</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
+          /* Mobile Card View */
+          <View style={styles.cardsContainer}>
+            {complaints.map(item => (
+              <TouchableOpacity 
+                key={item.id} 
+                style={styles.card}
+                activeOpacity={0.85}
+                onPress={() => openDetailModal(item.id)}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
+                    <Text style={styles.cardReportNum}>{item.complaint_number || `#${item.id}`}</Text>
+                    {item.is_emergency && (
+                      <View style={styles.emergencyTag}>
+                        <Siren size={10} color="#FFF" />
+                        <Text style={styles.emergencyTagText}>EMERGENCY</Text>
+                      </View>
+                    )}
+                    {item.is_critical && !item.is_emergency && (
+                      <View style={styles.criticalTag}>
+                        <AlertTriangle size={10} color="#FFF" />
+                        <Text style={styles.criticalTagText}>CRITICAL</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(item.priority) + '20', borderColor: getPriorityColor(item.priority) }]}>
+                      <Text style={[styles.priorityText, { color: getPriorityColor(item.priority) }]}>{item.priority}</Text>
                     </View>
-                    <View style={styles.dateWrapper}>
-                      <Calendar size={12} color={Colors.secondaryText} />
-                      <Text style={styles.dateText}>{formatShortDate(item.createdAt)}</Text>
+                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20', borderColor: getStatusColor(item.status) }]}>
+                      <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status.replace('_', ' ')}</Text>
                     </View>
                   </View>
                 </View>
+
+                {/* Citizen Info Header */}
+                <View style={styles.cardCitizenRow}>
+                  <Avatar
+                    name={item.citizen?.full_name || item.citizen?.name || 'Citizen'}
+                    imageUri={item.citizen?.profile_image}
+                    size={38}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.citizenName}>{item.citizen?.full_name || item.citizen?.name || 'Anonymous Citizen'}</Text>
+                    <Text style={styles.citizenContact}>{item.citizen?.email || item.citizen?.phone || 'No contact info'}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.cardCategory}>{item.category}</Text>
+
+                <View style={styles.cardMetaRow}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 }}>
+                    <MapPin size={13} color={Colors.secondaryText} />
+                    <Text style={styles.cardAddress} numberOfLines={1}>{item.address || item.location || 'Municipal Area'}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Calendar size={12} color={Colors.secondaryText} />
+                    <Text style={styles.dateText}>{formatDate(item.createdAt || item.created_at)}</Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity 
+                  style={styles.cardActionBtn} 
+                  onPress={() => openDetailModal(item.id)}
+                  activeOpacity={0.7}
+                >
+                  <Eye size={15} color="#FFF" />
+                  <Text style={styles.cardActionText}>VIEW REPORT & CONTROL</Text>
+                </TouchableOpacity>
               </TouchableOpacity>
-            ))
-          )}
-        </ScrollView>
-      )}
-    </SafeAreaView>
+            ))}
+          </View>
+        )}
+
+        {/* Pagination Controls */}
+        {!loading && !error && complaints.length > 0 && (
+          <View style={styles.paginationRow}>
+            <Text style={styles.paginationInfo}>
+              Showing page {page} of {totalPages} ({total} total complaints)
+            </Text>
+            <View style={styles.paginationButtons}>
+              <TouchableOpacity
+                style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
+                disabled={page <= 1}
+                onPress={() => setPage(page - 1)}
+              >
+                <ChevronLeft size={16} color={page <= 1 ? Colors.secondaryText : Colors.text} />
+                <Text style={[styles.pageBtnText, page <= 1 && { color: Colors.secondaryText }]}>Prev</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.pageBtn, page >= totalPages && styles.pageBtnDisabled]}
+                disabled={page >= totalPages}
+                onPress={() => setPage(page + 1)}
+              >
+                <Text style={[styles.pageBtnText, page >= totalPages && { color: Colors.secondaryText }]}>Next</Text>
+                <ChevronRight size={16} color={page >= totalPages ? Colors.secondaryText : Colors.text} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Complaint Detail & Status Control Modal */}
+      <Modal visible={detailModalVisible} animationType="slide" transparent={true} onRequestClose={() => setDetailModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, isDesktop && { maxWidth: 700 }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalTitle}>
+                  {activeComplaint ? activeComplaint.complaint_number || `#${activeComplaint.id}` : 'Complaint Detail'}
+                </Text>
+                <Text style={styles.modalSubtitle}>Administrative Control Panel</Text>
+              </View>
+              <TouchableOpacity style={styles.closeModalBtn} onPress={() => setDetailModalVisible(false)}>
+                <X size={20} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {detailLoading ? (
+              <View style={{ padding: 40, alignItems: 'center' }}>
+                <ActivityIndicator size="large" color={Colors.primary} />
+                <Text style={{ marginTop: 12, color: Colors.secondaryText }}>Fetching report detail...</Text>
+              </View>
+            ) : activeComplaint ? (
+              <ScrollView contentContainerStyle={styles.modalScroll}>
+                {statusSuccessMessage ? (
+                  <View style={styles.successBox}>
+                    <Check size={16} color={Colors.success} />
+                    <Text style={styles.successText}>{statusSuccessMessage}</Text>
+                  </View>
+                ) : null}
+
+                {/* Citizen Profile Card */}
+                <View style={styles.modalSectionCard}>
+                  <Text style={styles.sectionHeading}>CITIZEN INFORMATION</Text>
+                  <View style={styles.citizenProfileRow}>
+                    <Avatar
+                      name={activeComplaint.citizen?.full_name || activeComplaint.citizen?.name || 'Citizen'}
+                      imageUri={activeComplaint.citizen?.profile_image}
+                      size={50}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.citizenDetailName}>
+                        {activeComplaint.citizen?.full_name || activeComplaint.citizen?.name || 'Anonymous'}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                        <Mail size={12} color={Colors.secondaryText} />
+                        <Text style={styles.citizenDetailSub}>{activeComplaint.citizen?.email || 'N/A'}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                        <Phone size={12} color={Colors.secondaryText} />
+                        <Text style={styles.citizenDetailSub}>{activeComplaint.citizen?.phone || 'N/A'}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Complaint Info */}
+                <View style={styles.modalSectionCard}>
+                  <View style={styles.modalHeaderRow}>
+                    <Text style={styles.sectionHeading}>COMPLAINT DETAILS</Text>
+                    <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(activeComplaint.priority) + '20', borderColor: getPriorityColor(activeComplaint.priority) }]}>
+                      <Text style={[styles.priorityText, { color: getPriorityColor(activeComplaint.priority) }]}>{activeComplaint.priority}</Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.modalComplaintTitle}>{activeComplaint.title}</Text>
+                  <Text style={styles.modalCategoryBadge}>{activeComplaint.category}</Text>
+                  <Text style={styles.modalDescription}>{activeComplaint.description}</Text>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
+                    <MapPin size={14} color={Colors.primary} />
+                    <Text style={styles.modalLocationText}>{activeComplaint.address || activeComplaint.location || 'Municipal Location'}</Text>
+                  </View>
+
+                  {/* Uploaded Image */}
+                  {(activeComplaint.image_url || activeComplaint.imageUri) ? (
+                    <View style={styles.imageBox}>
+                      <Image
+                        source={{ uri: resolveImageUrl(activeComplaint.image_url || activeComplaint.imageUri) }}
+                        style={styles.complaintImage}
+                        resizeMode="cover"
+                      />
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* Status Updates History */}
+                {activeComplaint.status_history && activeComplaint.status_history.length > 0 && (
+                  <View style={styles.modalSectionCard}>
+                    <Text style={styles.sectionHeading}>STATUS HISTORY</Text>
+                    {activeComplaint.status_history.map((sh: any, i: number) => (
+                      <View key={i} style={styles.historyRow}>
+                        <View style={[styles.historyDot, { backgroundColor: getStatusColor(sh.status) }]} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.historyStatus}>{sh.status.replace('_', ' ')}</Text>
+                          <Text style={styles.historyTime}>{formatDate(sh.changed_at)}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {/* Admin Status Management Panel */}
+                <View style={[styles.modalSectionCard, { borderColor: Colors.primary }]}>
+                  <Text style={[styles.sectionHeading, { color: Colors.primary }]}>ADMIN STATUS CONTROL</Text>
+                  <Text style={styles.controlSubLabel}>Select new complaint status:</Text>
+
+                  <View style={styles.statusChipsContainer}>
+                    {STATUSES.filter(s => s !== 'All').map(st => (
+                      <TouchableOpacity
+                        key={st}
+                        style={[styles.statusSelectChip, newStatus === st && styles.statusSelectChipActive]}
+                        onPress={() => setNewStatus(st)}
+                      >
+                        <Text style={[styles.statusSelectChipText, newStatus === st && { color: '#FFF' }]}>
+                          {st.replace('_', ' ')}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <Text style={styles.controlSubLabel}>Admin Remarks (Sent to citizen via notification):</Text>
+                  <TextInput
+                    style={styles.remarksInput}
+                    placeholder="Enter official action notes or remarks..."
+                    placeholderTextColor={Colors.secondaryText}
+                    multiline
+                    numberOfLines={3}
+                    value={adminRemarks}
+                    onChangeText={setAdminRemarks}
+                  />
+
+                  <TouchableOpacity 
+                    style={[styles.saveStatusBtn, updatingStatus && { opacity: 0.6 }]} 
+                    onPress={handleUpdateStatus}
+                    disabled={updatingStatus}
+                  >
+                    {updatingStatus ? (
+                      <ActivityIndicator size="small" color="#FFF" />
+                    ) : (
+                      <>
+                        <Check size={16} color="#FFF" />
+                        <Text style={styles.saveStatusBtnText}>APPLY STATUS & REMARKS</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+    </AdminLayout>
   );
 }
 
 const getStyles = (Colors: any) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 40,
   },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 20,
   },
-  header: {
+  title: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: Colors.text,
+    letterSpacing: 0.5,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: Colors.secondaryText,
+    marginTop: 4,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  refreshBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    height: 60,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+  refreshBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
     color: Colors.text,
   },
-  filterToggleBtn: {
-    width: 40,
-    height: 40,
+  controlBox: {
+    backgroundColor: Colors.card,
     borderRadius: 12,
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+    marginBottom: 20,
+  },
+  searchBarRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  searchContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.secondaryCard,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 12,
+    height: 42,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.text,
+  },
+  clearSearchBtn: {
+    padding: 4,
+  },
+  filterToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 42,
+    borderRadius: 8,
+    backgroundColor: Colors.secondaryCard,
     borderWidth: 1,
     borderColor: Colors.border,
   },
@@ -305,67 +806,79 @@ const getStyles = (Colors: any) => StyleSheet.create({
     backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
-  searchSection: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+  filterToggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
   },
-  searchContainer: {
+  resetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 42,
+    borderRadius: 8,
     backgroundColor: Colors.card,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 12,
-    height: 46,
   },
-  searchIcon: {
-    marginRight: 8,
+  resetBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.error,
   },
-  searchInput: {
-    flex: 1,
-    color: Colors.text,
-    fontSize: 14,
-    fontWeight: '600',
+  expandedFilters: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
-  searchBtn: {
+  toggleRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  toggleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: Colors.primary,
-    borderRadius: 8,
+    borderRadius: 6,
+    backgroundColor: Colors.secondaryCard,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  searchBtnText: {
-    color: '#ffffff',
-    fontWeight: '700',
+  toggleChipEmergency: {
+    backgroundColor: Colors.error,
+    borderColor: Colors.error,
+  },
+  toggleChipCritical: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  toggleChipText: {
     fontSize: 12,
-  },
-  filterSection: {
-    backgroundColor: Colors.card,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    fontWeight: '700',
+    color: Colors.secondaryText,
   },
   filterLabel: {
     fontSize: 11,
     fontWeight: '800',
     color: Colors.secondaryText,
     textTransform: 'uppercase',
+    marginTop: 8,
+    marginBottom: 6,
     letterSpacing: 0.5,
-    paddingHorizontal: 20,
-    marginBottom: 8,
-    marginTop: 6,
   },
-  filterScroll: {
-    paddingHorizontal: 16,
-    gap: 8,
-    marginBottom: 10,
+  chipScroll: {
+    gap: 6,
+    paddingBottom: 4,
   },
   chip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 18,
+    borderRadius: 6,
     backgroundColor: Colors.secondaryCard,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -376,19 +889,198 @@ const getStyles = (Colors: any) => StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: Colors.secondaryText,
   },
   chipTextActive: {
     color: '#ffffff',
+    fontWeight: '700',
   },
-  scrollContent: {
-    padding: 20,
+  centerBox: {
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: Colors.secondaryText,
+  },
+  errorText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: Colors.error,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: Colors.error,
+  },
+  retryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFF',
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.text,
+    marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: Colors.secondaryText,
+    marginTop: 4,
+  },
+  /* Table View Styles */
+  tableContainer: {
+    backgroundColor: Colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: Colors.secondaryCard,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  th: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.secondaryText,
+    letterSpacing: 0.5,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  tableRowAlt: {
+    backgroundColor: Colors.secondaryCard + '40',
+  },
+  reportNum: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  emergencyTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: Colors.error,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+    marginTop: 3,
+  },
+  emergencyTagText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#FFF',
+  },
+  criticalTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#D97706',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+    marginTop: 3,
+  },
+  criticalTagText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#FFF',
+  },
+  citizenName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  citizenContact: {
+    fontSize: 11,
+    color: Colors.secondaryText,
+  },
+  itemTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  itemCategory: {
+    fontSize: 11,
+    color: Colors.secondaryText,
+  },
+  itemAddress: {
+    fontSize: 12,
+    color: Colors.secondaryText,
+  },
+  priorityBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  priorityText: {
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  dateText: {
+    fontSize: 12,
+    color: Colors.secondaryText,
+  },
+  viewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  viewBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFF',
+  },
+
+  /* Card View Styles */
+  cardsContainer: {
     gap: 12,
   },
-  complaintCard: {
+  card: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
@@ -397,97 +1089,300 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  ticketNum: {
+  cardReportNum: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: Colors.text,
+  },
+  cardCitizenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  cardCategory: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
+    color: Colors.primary,
+    marginTop: 2,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 10,
+    marginBottom: 14,
+  },
+  cardAddress: {
+    fontSize: 12,
     color: Colors.secondaryText,
   },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+  cardActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    paddingVertical: 12,
+    minHeight: 44,
+    borderRadius: 8,
   },
-  badgeText: {
-    fontSize: 10,
+  cardActionText: {
+    fontSize: 12,
     fontWeight: '800',
+    color: '#FFF',
+    letterSpacing: 0.5,
   },
-  title: {
+
+  /* Pagination Styles */
+  paginationRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  paginationInfo: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.secondaryText,
+  },
+  paginationButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 44,
+    borderRadius: 8,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  pageBtnDisabled: {
+    opacity: 0.4,
+  },
+  pageBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+
+  /* Modal Styles */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalContent: {
+    width: '100%',
+    maxHeight: '90%',
+    backgroundColor: Colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    backgroundColor: Colors.secondaryCard,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: Colors.text,
+  },
+  modalSubtitle: {
+    fontSize: 11,
+    color: Colors.secondaryText,
+  },
+  closeModalBtn: {
+    padding: 6,
+  },
+  modalScroll: {
+    padding: 16,
+    gap: 14,
+  },
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: Colors.success + '20',
+    borderWidth: 1,
+    borderColor: Colors.success,
+  },
+  successText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.success,
+  },
+  modalSectionCard: {
+    backgroundColor: Colors.secondaryCard,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 14,
+  },
+  sectionHeading: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: Colors.secondaryText,
+    letterSpacing: 0.5,
+    marginBottom: 10,
+  },
+  citizenProfileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  citizenDetailName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  citizenDetailSub: {
+    fontSize: 12,
+    color: Colors.secondaryText,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  modalComplaintTitle: {
     fontSize: 16,
     fontWeight: '800',
     color: Colors.text,
     marginBottom: 4,
   },
-  address: {
+  modalCategoryBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
+    marginBottom: 8,
+  },
+  modalDescription: {
     fontSize: 13,
+    color: Colors.text,
+    lineHeight: 18,
+  },
+  modalLocationText: {
+    fontSize: 12,
     color: Colors.secondaryText,
-    marginBottom: 14,
   },
-  cardFooter: {
+  imageBox: {
+    marginTop: 12,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    height: 180,
+  },
+  complaintImage: {
+    width: '100%',
+    height: '100%',
+  },
+  historyRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingTop: 12,
+    gap: 10,
+    marginBottom: 8,
   },
-  categoryLabel: {
+  historyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  historyStatus: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.primaryLight,
+    color: Colors.text,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  historyTime: {
+    fontSize: 10,
+    color: Colors.secondaryText,
   },
-  metaCol: {
-    flex: 1,
-  },
-  prioWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  prioText: {
+  controlSubLabel: {
     fontSize: 12,
     fontWeight: '700',
+    color: Colors.text,
+    marginTop: 8,
+    marginBottom: 6,
   },
-  dateWrapper: {
+  statusChipsContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 12,
   },
-  dateText: {
-    fontSize: 12,
-    color: Colors.secondaryText,
-    fontWeight: '600',
+  statusSelectChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  emptyContainer: {
-    padding: 40,
-    alignItems: 'center',
-    gap: 12,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: Colors.secondaryText,
-    textAlign: 'center',
-  },
-  errorText: {
-    fontSize: 14,
-    color: Colors.error,
-    textAlign: 'center',
-  },
-  retryBtn: {
-    marginTop: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+  statusSelectChipActive: {
     backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  statusSelectChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondaryText,
+  },
+  remarksInput: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 13,
+    color: Colors.text,
+    minHeight: 70,
+    textAlignVertical: 'top',
+    marginBottom: 12,
+  },
+  saveStatusBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
+    paddingVertical: 12,
     borderRadius: 8,
   },
-  retryText: {
-    color: '#ffffff',
-    fontWeight: '700',
+  saveStatusBtnText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#FFF',
+    letterSpacing: 0.5,
   },
 });

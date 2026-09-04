@@ -21,35 +21,35 @@ interface ThemeColors {
 }
 
 const lightColors: ThemeColors = {
-  background: '#f8fafc',
-  surface: '#ffffff',
-  text: '#0f172a',
-  secondaryText: '#64748b',
-  primary: '#2563eb',
-  primaryLight: '#3B82F6',
-  secondary: '#0f172a',
-  secondaryCard: '#f1f5f9',
-  border: '#e2e8f0',
-  success: '#22c55e',
-  warning: '#f59e0b',
-  error: '#ef4444',
-  card: '#ffffff',
+  background: '#F8FAFC',
+  surface: '#FFFFFF',
+  text: '#0F172A',
+  secondaryText: '#475569',
+  primary: '#0F766E', // Teal 700
+  primaryLight: '#14B8A6', // Teal 500
+  secondary: '#0F172A',
+  secondaryCard: '#F1F5F9',
+  border: '#E2E8F0',
+  success: '#10B981', // Emerald 500
+  warning: '#F59E0B', // Amber 500
+  error: '#EF4444', // Red 500
+  card: '#FFFFFF',
 };
 
 const darkColors: ThemeColors = {
-  background: '#020617',
-  surface: '#0F172A',
+  background: '#0B1120',
+  surface: '#1E293B',
   text: '#F8FAFC',
   secondaryText: '#94A3B8',
-  primary: '#2563EB',
-  primaryLight: '#3B82F6',
-  secondary: '#3B82F6',
+  primary: '#14B8A6', // Teal 500
+  primaryLight: '#2DD4BF', // Teal 400
+  secondary: '#38BDF8', // Light Blue 400
   secondaryCard: '#1E293B',
-  border: 'rgba(255, 255, 255, 0.08)',
-  success: '#22C55E',
+  border: 'rgba(255, 255, 255, 0.1)',
+  success: '#10B981',
   warning: '#F59E0B',
-  error: '#EF4444',
-  card: '#0F172A',
+  error: '#F87171',
+  card: '#1E293B',
 };
 
 interface ThemeContextType {

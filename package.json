@@ -10,6 +10,7 @@
     "babel-preset-expo": "~54.0.10",
     "date-fns": "^4.4.0",
     "expo": "~54.0.37",
+    "expo-asset": "^57.0.16",
     "expo-blur": "~15.0.8",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.14",
@@ -43,7 +44,11 @@
     "ws": "~8.14.2"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.1.10",
+    "cross-env": "^10.1.0",
+    "jest": "^30.5.0",
+    "ts-jest": "^29.4.12",
     "typescript": "~5.9.2"
   },
   "scripts": {
@@ -55,7 +60,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "postinstall": "node patch-metro-config.js",
-    "test:chatbot": "node test-chatbot.js"
+    "test:chatbot": "node test-chatbot.js",
+    "test:regression": "cross-env NODE_ENV=test jest --config=tests/regression/jest.config.js --runInBand"
   },
   "private": true
 }

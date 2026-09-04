@@ -22,6 +22,16 @@ api.interceptors.request.use(
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    
+    // Prevent browser caching for GET requests on Web
+    if (config.method?.toLowerCase() === 'get') {
+      config.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+      config.headers['Pragma'] = 'no-cache';
+      config.headers['Expires'] = '0';
+      // Also append a cache-busting timestamp parameter
+      config.params = { ...config.params, _t: Date.now() };
+    }
+
     return config;
   },
   (error) => {
@@ -33,13 +43,15 @@ api.interceptors.request.use(
 export const handleApiError = (err: unknown): string => {
   if (axios.isAxiosError(err)) {
     const axiosError = err as AxiosError<{ message?: string; detail?: string | { msg: string }[] }>;
+    const requestUrl = axiosError.config?.url || 'unknown URL';
+    const baseUrl = axiosError.config?.baseURL || Config.API_URL;
     
     if (!axiosError.response) {
       // Network error / timeout
       if (axiosError.code === 'ECONNABORTED') {
-        return 'Connection timed out. Please check your internet connection.';
+        return `Timeout connecting to ${baseUrl} (${requestUrl})`;
       }
-      return 'Unable to connect to server.';
+      return `Network Error: ${axiosError.message} (Is ${baseUrl} reachable?)`;
     }
 
     const data = axiosError.response.data;
@@ -47,24 +59,17 @@ export const handleApiError = (err: unknown): string => {
     // FastAPI validation details or standard Express error messages
     if (data) {
       if (typeof data.detail === 'string') {
-        return data.detail;
+        return `[HTTP ${axiosError.response.status}] ${data.detail}`;
       }
       if (Array.isArray(data.detail)) {
-        return data.detail.map(d => d.msg || JSON.stringify(d)).join(', ');
+        return `[HTTP ${axiosError.response.status}] ${data.detail.map(d => d.msg || JSON.stringify(d)).join(', ')}`;
       }
       if (data.message) {
-        return data.message;
+        return `[HTTP ${axiosError.response.status}] ${data.message}`;
       }
     }
     
-    switch (axiosError.response.status) {
-      case 400: return 'Bad request. Please check the inputs.';
-      case 401: return 'Unauthorized. Please login again.';
-      case 403: return 'Access denied.';
-      case 404: return 'Resource not found.';
-      case 500: return 'Internal server error. Please try again later.';
-      default: return `Request failed with status code ${axiosError.response.status}`;
-    }
+    return `HTTP ${axiosError.response.status}: ${axiosError.message}`;
   }
   
   return err instanceof Error ? err.message : 'An unexpected error occurred.';

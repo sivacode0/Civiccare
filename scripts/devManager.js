@@ -114,11 +114,15 @@ async function start() {
 
   if (!backendRunning) {
     console.log(`\n⏳ Starting FastAPI Backend on 0.0.0.0:3001...`);
-    const backendProc = spawn('python', ['-m', 'uvicorn', 'main:app', '--host', '0.0.0.0', '--port', '3001'], {
+    const backendProc = spawn('python', ['-m', 'uvicorn', 'main:app', '--host', '0.0.0.0', '--port', '3001', '--reload'], {
       cwd: path.join(__dirname, '..', 'backend'),
       stdio: 'pipe',
       detached: true,
-      windowsHide: true
+      windowsHide: true,
+      env: {
+        ...process.env,
+        CIVICCARE_ENV: 'development'
+      }
     });
     backendProc.unref();
     
@@ -155,7 +159,7 @@ async function start() {
   if (!expoRunning) {
     console.log(`⏳ Starting Expo/Metro...`);
     // Pass stdio so they can see the QR code and interact
-    const expoProc = spawn('npx', ['expo', 'start', '--lan'], {
+    const expoProc = spawn('npx', ['expo', 'start', '--lan', '-c'], {
       cwd: path.join(__dirname, '..'),
       stdio: 'inherit',
       shell: true,

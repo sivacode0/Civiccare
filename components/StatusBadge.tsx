@@ -4,7 +4,7 @@ import { useTheme } from '../context/ThemeContext';
 import { ComplaintStatus } from '../types/complaint';
 
 interface StatusBadgeProps {
-  status: ComplaintStatus;
+  status: ComplaintStatus | string;
   style?: ViewStyle;
 }
 
@@ -13,30 +13,32 @@ export default function StatusBadge({ status, style }: StatusBadgeProps) {
   const styles = React.useMemo(() => getStyles(Colors), [Colors]);
 
   const getBadgeColors = () => {
-    switch (status) {
-      case 'Submitted':
-        return { bg: 'rgba(59, 130, 246, 0.1)', text: Colors.primaryLight };
-      case 'Under Review':
-        return { bg: 'rgba(245, 158, 11, 0.1)', text: Colors.warning };
-      case 'Assigned':
-        return { bg: 'rgba(139, 92, 246, 0.1)', text: '#A78BFA' };
-      case 'In Progress':
-        return { bg: 'rgba(59, 130, 246, 0.2)', text: '#60A5FA' };
-      case 'Resolved':
-        return { bg: 'rgba(34, 197, 94, 0.1)', text: Colors.success };
-      case 'Rejected':
-        return { bg: 'rgba(239, 68, 68, 0.1)', text: Colors.error };
+    const norm = status ? status.toString().toUpperCase().replace(/ /g, '_') : '';
+    switch (norm) {
+      case 'SUBMITTED':
+        return { bg: 'rgba(59, 130, 246, 0.15)', text: Colors.primaryLight };
+      case 'UNDER_REVIEW':
+        return { bg: 'rgba(139, 92, 246, 0.15)', text: '#A78BFA' };
+      case 'ASSIGNED':
+        return { bg: 'rgba(99, 102, 241, 0.15)', text: '#818CF8' };
+      case 'IN_PROGRESS':
+        return { bg: 'rgba(245, 158, 11, 0.15)', text: Colors.warning };
+      case 'RESOLVED':
+        return { bg: 'rgba(34, 197, 94, 0.15)', text: Colors.success };
+      case 'REJECTED':
+        return { bg: 'rgba(239, 68, 68, 0.15)', text: Colors.error };
       default:
-        return { bg: 'rgba(148, 163, 184, 0.1)', text: Colors.secondaryText };
+        return { bg: 'rgba(148, 163, 184, 0.15)', text: Colors.secondaryText };
     }
   };
 
   const { bg, text } = getBadgeColors();
+  const displayLabel = status ? status.toString().replace(/_/g, ' ') : '';
 
   return (
     <View style={[styles.badge, { backgroundColor: bg }, style]}>
       <Text style={[styles.text, { color: text }]}>
-        {status}
+        {displayLabel}
       </Text>
     </View>
   );

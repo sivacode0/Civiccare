@@ -66,6 +66,7 @@ export default function Login() {
 
     setLoading(true);
     try {
+      console.log('[LOGIN] Attempting login to API:', require('../constants/config').Config.API_URL);
       const user = await login(email.trim().toLowerCase(), password);
       if (user?.role === 'admin') {
         router.replace('/admin/dashboard');
@@ -73,7 +74,9 @@ export default function Login() {
         router.replace('/(tabs)');
       }
     } catch (err) {
-      setGeneralError(handleApiError(err));
+      const errorMsg = handleApiError(err);
+      console.error('[LOGIN ERROR]', errorMsg);
+      setGeneralError(errorMsg);
     } finally {
       setLoading(false);
     }

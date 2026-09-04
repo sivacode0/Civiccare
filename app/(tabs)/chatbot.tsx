@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View,
   Text,
@@ -19,7 +20,9 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import ScreenContainer from '../../components/ScreenContainer';
 import { api, handleApiError } from '../../services/api';
-import { Send, Bot, User, AlertCircle, Sparkles } from 'lucide-react-native';
+import { Send, Bot, User, AlertCircle, Sparkles, MapPin, RotateCcw } from 'lucide-react-native';
+import * as Location from 'expo-location';
+import { QUICK_SUGGESTIONS, getConversationalActions, parseSmartCard } from '../../utils/chatbotUtils';
 
 interface Message {
   id: string;
@@ -174,6 +177,7 @@ export default function ChatbotScreen() {
     };
 
     // Fallback Long Polling loop (only runs when WebSocket is disconnected)
+    // Fallback Long Polling loop (only runs when WebSocket is disconnected)
     const runFallbackPoll = async () => {
       if (!active) return;
       
@@ -188,19 +192,19 @@ export default function ChatbotScreen() {
           .filter(id => !isNaN(id));
         const lastId = numericIds.length > 0 ? Math.max(...numericIds) : 0;
 
-        const response = await api.get(`/chat/sync?last_id=${lastId}`, { timeout: 30000 });
-        
-        if (!active) return;
-
-        if (response.data && response.data.messages && response.data.messages.length > 0) {
-          const formatted = response.data.messages.map((msg: any) => ({
-            id: msg.id.toString(),
-            text: msg.text,
-            sender: msg.sender as 'user' | 'ai',
-            timestamp: new Date(msg.timestamp),
-            temp_id: msg.temp_id,
-          }));
-          handleNewMessages(formatted);
+        if (lastId > 0) {
+          const response = await api.get(`/chat/sync?last_id=${lastId}`, { timeout: 30000 });
+          if (!active) return;
+          if (response.data && response.data.messages && response.data.messages.length > 0) {
+            const formatted = response.data.messages.map((msg: any) => ({
+              id: msg.id.toString(),
+              text: msg.text,
+              sender: msg.sender as 'user' | 'ai',
+              timestamp: new Date(msg.timestamp),
+              temp_id: msg.temp_id,
+            }));
+            handleNewMessages(formatted);
+          }
         }
         
         // Loop fallback poll immediately
@@ -293,16 +297,18 @@ export default function ChatbotScreen() {
           .filter(id => !isNaN(id));
         const lastId = numericIds.length > 0 ? Math.max(...numericIds) : 0;
 
-        const response = await api.get(`/chat/sync?last_id=${lastId}`);
-        if (response.data && response.data.messages && response.data.messages.length > 0) {
-          const formatted = response.data.messages.map((msg: any) => ({
-            id: msg.id.toString(),
-            text: msg.text,
-            sender: msg.sender as 'user' | 'ai',
-            timestamp: new Date(msg.timestamp),
-            temp_id: msg.temp_id,
-          }));
-          handleNewMessages(formatted);
+        if (lastId > 0) {
+          const response = await api.get(`/chat/sync?last_id=${lastId}`);
+          if (response.data && response.data.messages && response.data.messages.length > 0) {
+            const formatted = response.data.messages.map((msg: any) => ({
+              id: msg.id.toString(),
+              text: msg.text,
+              sender: msg.sender as 'user' | 'ai',
+              timestamp: new Date(msg.timestamp),
+              temp_id: msg.temp_id,
+            }));
+            handleNewMessages(formatted);
+          }
         }
       } catch (err) {
         // Missed messages will get caught by fallback loop if connection drops again
@@ -325,52 +331,35 @@ export default function ChatbotScreen() {
     };
   }, []);
 
-  // Fetch chat history from database on mount
-  useEffect(() => {
-    const loadChatHistory = async () => {
-      try {
-        setHistoryLoading(true);
-        const response = await api.get('/chat/history');
-        if (response.data && response.data.length > 0) {
-          const formatted = response.data.map((msg: any) => ({
-            id: msg.id.toString(),
-            text: msg.text,
-            sender: msg.sender as 'user' | 'ai',
-            timestamp: new Date(msg.timestamp),
-          }));
-          setMessages(formatted);
-        } else {
-          // Empty history, set welcome message with correct local time greeting
-          const hour = new Date().getHours();
-          const greet = getGreeting(hour);
-          setMessages([
-            {
-              id: 'welcome',
-              text: `${greet}! 👋 I'm CivicCare AI. How can I help you with CivicCare?`,
-              sender: 'ai',
-              timestamp: new Date(),
-            },
-          ]);
-        }
-      } catch (err) {
-        console.error('Failed to load chat history:', err);
-        // Fallback to local timezone-based greeting
-        const hour = new Date().getHours();
-        const greet = getGreeting(hour);
-        setMessages([
-          {
-            id: 'welcome',
-            text: `${greet}! 👋 I'm CivicCare AI. How can I help you with CivicCare?`,
-            sender: 'ai',
-            timestamp: new Date(),
-          },
-        ]);
-      } finally {
-        setHistoryLoading(false);
-      }
-    };
-    loadChatHistory();
+  const resetChatSession = useCallback(async () => {
+    try {
+      setHistoryLoading(true);
+      // Clear backend history and reset context state so every session starts newly
+      await api.delete('/chat/clear').catch(() => {});
+    } catch (err) {
+      console.error('Failed to reset chatbot session:', err);
+    } finally {
+      const hour = new Date().getHours();
+      const greet = getGreeting(hour);
+      setMessages([
+        {
+          id: 'welcome',
+          text: `${greet}! 👋 I'm the CivicCare Assistant. How can I help you?`,
+          sender: 'ai',
+          timestamp: new Date(),
+        },
+      ]);
+      setHistoryLoading(false);
+    }
   }, []);
+
+  // Start chatbot fresh every time it is opened / navigated to
+  useFocusEffect(
+    useCallback(() => {
+      resetChatSession();
+    }, [resetChatSession])
+  );
+
 
   // Auto-scroll on new messages or loading state change
   const scrollToBottom = (animated = true) => {
@@ -447,6 +436,32 @@ export default function ChatbotScreen() {
     }
   };
 
+  const handleUseLocation = async () => {
+    try {
+      setLoading(true);
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setLoading(false);
+        setError('Location permission denied. Please type your location manually.');
+        return;
+      }
+      let location = await Location.getCurrentPositionAsync({});
+      let address = 'Current Location';
+      try {
+        let geo = await Location.reverseGeocodeAsync({ latitude: location.coords.latitude, longitude: location.coords.longitude });
+        if (geo.length > 0) {
+          address = `${geo[0].street || ''} ${geo[0].city || ''}`.trim() || 'Current Location';
+        }
+      } catch (e) {}
+      
+      setLoading(false);
+      sendMessage(address);
+    } catch(e) {
+      setLoading(false);
+      setError('Unable to fetch location. Please type it manually.');
+    }
+  };
+
   const formatMessageTime = (date: Date) => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
@@ -492,15 +507,25 @@ export default function ChatbotScreen() {
             </View>
             <View>
               <View style={styles.headerTitleRow}>
-                <Text style={[styles.headerTitleText, { color: Colors.text }]}>CivicCare AI</Text>
+                <Text style={[styles.headerTitleText, { color: Colors.text }]}>CivicCare Assistant</Text>
                 <View style={[styles.statusIndicator, { backgroundColor: wsConnected ? '#22c55e' : '#eab308' }]} />
               </View>
               <Text style={[styles.headerSubtitleText, { color: Colors.secondaryText }]}>
-                {t('Chatbot')} Assistant • {wsConnected ? 'Online' : 'Reconnecting...'}
+                Municipal Help Desk • {wsConnected ? 'Online' : 'Reconnecting...'}
               </Text>
             </View>
           </View>
-          <Sparkles size={18} color={Colors.primaryLight} style={styles.sparkIcon} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <TouchableOpacity 
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: Colors.secondaryCard, borderWidth: 1, borderColor: Colors.border }} 
+              onPress={resetChatSession}
+              activeOpacity={0.7}
+            >
+              <RotateCcw size={14} color={Colors.primaryLight} />
+              <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.primaryLight }}>New Chat</Text>
+            </TouchableOpacity>
+            <Sparkles size={18} color={Colors.primaryLight} style={styles.sparkIcon} />
+          </View>
         </View>
 
         {/* Conversation Area */}
@@ -513,6 +538,33 @@ export default function ChatbotScreen() {
           showsVerticalScrollIndicator={Platform.OS === 'web'}
           renderItem={({ item }) => {
             const isUser = item.sender === 'user';
+            
+            // Empty State Handling
+            if (item.id === 'welcome' && messages.length === 1) {
+              return (
+                <View style={styles.emptyStateContainer}>
+                  <View style={[styles.emptyStateIcon, { backgroundColor: Colors.primary + '15' }]}>
+                    <Bot size={48} color={Colors.primary} />
+                  </View>
+                  <Text style={[styles.emptyStateTitle, { color: Colors.text }]}>
+                    Hi! I'm your CivicCare Assistant.
+                  </Text>
+                  <Text style={[styles.emptyStateDesc, { color: Colors.secondaryText }]}>
+                    I can help you report issues, track complaints, check notifications, and guide you through CivicCare.
+                  </Text>
+                  <View style={styles.quickSuggestionsContainer}>
+                    {QUICK_SUGGESTIONS.map(s => (
+                      <TouchableOpacity key={s} style={[styles.quickSuggestionBtn, { backgroundColor: Colors.secondaryCard, borderColor: Colors.border }]} onPress={() => sendMessage(s)}>
+                        <Text style={[styles.quickSuggestionText, { color: Colors.primary }]}>{s}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              );
+            }
+
+            const { isCard, title, content } = parseSmartCard(item.text);
+
             return (
               <View style={[styles.messageRow, isUser ? styles.userRow : styles.aiRow, { maxWidth: messageRowMaxWidth }]}>
                 {!isUser && (
@@ -520,21 +572,33 @@ export default function ChatbotScreen() {
                     <Bot size={14} color={Colors.primaryLight} />
                   </View>
                 )}
-                <View
-                  style={[
-                    styles.messageBubble,
-                    isUser
-                      ? [styles.userBubble, { backgroundColor: Colors.primary }]
-                      : [styles.aiBubble, { backgroundColor: Colors.secondaryCard, borderColor: Colors.border }],
-                  ]}
-                >
-                  <Text style={[styles.messageText, { color: isUser ? '#ffffff' : Colors.text }]}>
-                    {item.text}
-                  </Text>
-                  <Text style={[styles.messageTime, { color: isUser ? '#ffffff90' : Colors.secondaryText }]}>
-                    {formatMessageTime(item.timestamp)}
-                  </Text>
-                </View>
+                {isCard && !isUser ? (
+                  <View style={[styles.smartCard, { backgroundColor: Colors.secondaryCard, borderColor: Colors.border }]}>
+                    <View style={[styles.smartCardHeader, { borderBottomColor: Colors.border }]}>
+                      <Text style={[styles.smartCardTitle, { color: Colors.text }]}>{title}</Text>
+                    </View>
+                    <Text style={[styles.smartCardText, { color: Colors.text }]}>{content}</Text>
+                    <Text style={[styles.messageTime, { color: Colors.secondaryText, marginTop: 4 }]}>
+                      {formatMessageTime(item.timestamp)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.messageBubble,
+                      isUser
+                        ? [styles.userBubble, { backgroundColor: Colors.primary }]
+                        : [styles.aiBubble, { backgroundColor: Colors.secondaryCard, borderColor: Colors.border }],
+                    ]}
+                  >
+                    <Text style={[styles.messageText, { color: isUser ? '#ffffff' : Colors.text }]}>
+                      {item.text}
+                    </Text>
+                    <Text style={[styles.messageTime, { color: isUser ? '#ffffff90' : Colors.secondaryText }]}>
+                      {formatMessageTime(item.timestamp)}
+                    </Text>
+                  </View>
+                )}
                 {isUser && (
                   <View style={[styles.bubbleAvatar, { backgroundColor: Colors.primary + '20' }]}>
                     <User size={14} color={Colors.primaryLight} />
@@ -579,6 +643,50 @@ export default function ChatbotScreen() {
 
         {/* Message Input Bottom Area */}
         <View style={[styles.inputWrapper, { borderTopColor: Colors.border, backgroundColor: isDesktopWeb ? Colors.card : Colors.background }]}>
+          
+          {/* Conversational Action Buttons */}
+          {(() => {
+             if (messages.length === 0 || loading) return null;
+             const lastMsg = messages[messages.length - 1];
+             if (lastMsg.sender !== 'ai') return null;
+             
+             const actions = getConversationalActions(lastMsg.text);
+             if (!actions) return null;
+
+             return (
+               <View style={styles.actionButtonsContainer}>
+                 {actions.options.map(opt => {
+                   const isCancel = opt === 'Cancel';
+                   const isSubmit = opt === 'Submit Complaint';
+                   const isLocation = opt === 'Use my current location';
+                   
+                   let bgColor = Colors.card;
+                   let txtColor = Colors.primary;
+                   let bColor = Colors.primary;
+                   
+                   if (isSubmit) {
+                     bgColor = Colors.primary;
+                     txtColor = '#ffffff';
+                   } else if (isCancel) {
+                     txtColor = Colors.error;
+                     bColor = Colors.error;
+                   }
+                   
+                   return (
+                     <TouchableOpacity 
+                       key={opt} 
+                       style={[styles.actionBtn, { backgroundColor: bgColor, borderColor: bColor }]} 
+                       onPress={() => isLocation ? handleUseLocation() : sendMessage(isSubmit ? 'Yes' : opt)}
+                     >
+                       {isLocation && <MapPin size={14} color={txtColor} style={{ marginRight: 6 }} />}
+                       <Text style={[styles.actionBtnText, { color: txtColor }]}>{opt}</Text>
+                     </TouchableOpacity>
+                   );
+                 })}
+               </View>
+             );
+          })()}
+
           <View style={[styles.inputContainer, { backgroundColor: Colors.card, borderColor: Colors.border }]}>
             <TextInput
               style={[styles.textInput, { color: Colors.text }]}
@@ -789,5 +897,86 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 8,
+  },
+  emptyStateContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  emptyStateIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  emptyStateTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+  emptyStateDesc: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 30,
+  },
+  quickSuggestionsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  quickSuggestionBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  quickSuggestionText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  smartCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    width: '100%',
+  },
+  smartCardHeader: {
+    borderBottomWidth: 1,
+    paddingBottom: 8,
+    marginBottom: 8,
+  },
+  smartCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  smartCardText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  actionButtonsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingBottom: 12,
+    paddingHorizontal: 4,
+  },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  actionBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

@@ -80,7 +80,10 @@ export const translations = {
     DeleteComplaint: 'Delete Complaint',
     QuickActions: 'Quick Actions',
     YourComplaintOverview: 'Your Complaint Overview',
-    Total: 'Total'
+    Total: 'Total',
+    ResolutionFeedback: 'Resolution Feedback',
+    AdditionalComments: 'Additional Comments (optional)',
+    SubmitFeedback: 'Submit Feedback'
   },
   hi: {
     greeting: 'सुप्रभात,',
@@ -163,7 +166,10 @@ export const translations = {
     DeleteComplaint: 'शिकायत हटाएं',
     QuickActions: 'त्वरित कार्रवाई',
     YourComplaintOverview: 'आपकी शिकायत का अवलोकन',
-    Total: 'कुल'
+    Total: 'कुल',
+    ResolutionFeedback: 'समाधान प्रतिक्रिया',
+    AdditionalComments: 'अतिरिक्त टिप्पणियां (वैकल्पिक)',
+    SubmitFeedback: 'प्रतिक्रिया सबमिट करें'
   },
   te: {
     greeting: 'శుభోదయం,',
@@ -246,7 +252,10 @@ export const translations = {
     DeleteComplaint: 'ఫిర్యాదును తొలగించండి',
     QuickActions: 'త్వరిత చర్యలు',
     YourComplaintOverview: 'మీ ఫిర్యాదు అవలోకనం',
-    Total: 'మొత్తం'
+    Total: 'మొత్తం',
+    ResolutionFeedback: 'పరిష్కార అభిప్రాయం',
+    AdditionalComments: 'అదనపు వ్యాఖ్యలు (ఐచ్ఛికం)',
+    SubmitFeedback: 'అభిప్రాయాన్ని సమర్పించండి'
   },
   ta: {
     greeting: 'காலை வணக்கம்,',
@@ -329,7 +338,10 @@ export const translations = {
     DeleteComplaint: 'புகாரை நீக்கு',
     QuickActions: 'விரைவான செயல்கள்',
     YourComplaintOverview: 'உங்கள் புகார் கண்ணோட்டம்',
-    Total: 'மொத்தம்'
+    Total: 'மொத்தம்',
+    ResolutionFeedback: 'தீர்வு கருத்து',
+    AdditionalComments: 'கூடுதல் கருத்துகள் (விருப்பத்தேர்வு)',
+    SubmitFeedback: 'கருத்தை சமர்ப்பி'
   },
   kn: {
     greeting: 'ಶುಭೋದಯ,',
@@ -412,7 +424,10 @@ export const translations = {
     DeleteComplaint: 'ದೂರನ್ನು ಅಳಿಸಿ',
     QuickActions: 'ತ್ವರಿತ ಕ್ರಿಯೆಗಳು',
     YourComplaintOverview: 'ನಿಮ್ಮ ದೂರು ಅವಲೋಕನ',
-    Total: 'ಒಟ್ಟು'
+    Total: 'ಒಟ್ಟು',
+    ResolutionFeedback: 'ನಿರ್ಣಯ ಪ್ರತಿಕ್ರಿಯೆ',
+    AdditionalComments: 'ಹೆಚ್ಚುವರಿ ಕಾಮೆಂಟ್‌ಗಳು (ಐಚ್ಛಿಕ)',
+    SubmitFeedback: 'ಪ್ರತಿಕ್ರಿಯೆ ಸಲ್ಲಿಸಿ'
   }
 };
 

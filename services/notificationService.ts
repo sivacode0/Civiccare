@@ -99,7 +99,16 @@ export const notificationService = {
   async getNotifications() {
     try {
       const response = await api.get('/notifications');
-      return response.data;
+      // Transform backend fields (snake_case) to frontend camelCase expectations
+      const transformed = (response.data as any[]).map(item => ({
+        id: item.id,
+        title: item.title,
+        body: item.message,
+        createdAt: item.created_at,
+        read: item.is_read,
+        type: item.type,
+      }));
+      return transformed;
     } catch (err) {
       console.error('Failed to get notifications', err);
       throw err;
@@ -108,10 +117,30 @@ export const notificationService = {
 
   async markAsRead(id: string) {
     try {
-      const response = await api.put(`/notifications/${id}/read`);
+      const response = await api.patch(`/notifications/${id}/read`);
       return response.data;
     } catch (err) {
       console.error('Failed to mark notification as read', err);
+      throw err;
+    }
+  },
+
+  async markAllNotificationsRead() {
+    try {
+      const response = await api.post('/notifications/read-all');
+      return response.data;
+    } catch (err) {
+      console.error('Failed to mark all notifications as read', err);
+      throw err;
+    }
+  },
+
+  async getUnreadCount() {
+    try {
+      const response = await api.get('/notifications/unread-count');
+      return response.data;
+    } catch (err) {
+      console.error('Failed to get unread notifications count', err);
       throw err;
     }
   }

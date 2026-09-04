@@ -1,12 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  ActivityIndicator,
-  useWindowDimensions
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, useWindowDimensions, ScrollView, Platform } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -17,47 +10,216 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { complaintService } from '../../services/complaintService';
 import { api, handleApiError } from '../../services/api';
 import { Config } from '../../constants/config';
-import { Settings, HelpCircle, LogOut, ChevronRight, Edit3 } from 'lucide-react-native';
+import { Settings, HelpCircle, LogOut, ChevronRight, Edit3, UserCircle, Activity } from 'lucide-react-native';
+import { MotiView } from 'moti';
 
-import { Platform } from 'react-native';
+// --------------------------------------------------------
+// WEB PROFILE
+// --------------------------------------------------------
+const WebProfile = ({ user, stats, loadingStats, setLogoutVisible, Colors, t, router, imageCacheKey }: any) => (
+  <ScrollView style={[styles.webContainer, { backgroundColor: Colors.background }]}>
+    <MotiView from={{ opacity: 0, translateY: -10 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }}>
+      <Text style={[styles.webTitle, { color: Colors.text }]}>My Profile</Text>
+    </MotiView>
 
+    <View style={styles.webProfileLayout}>
+      <View style={styles.webProfileLeft}>
+        <MotiView from={{ opacity: 0, translateX: -15 }} animate={{ opacity: 1, translateX: 0 }} transition={{ type: 'timing', duration: 400, delay: 100 }} style={[styles.webCard, { backgroundColor: Colors.card, borderColor: Colors.border }]}>
+          <Avatar 
+            name={user?.name} 
+            size={120} 
+            imageUri={user?.profileImage ? (() => {
+              const base = Config.API_URL.replace('/api', '').replace(/\/$/, '');
+              const path = user.profileImage.startsWith('http') ? user.profileImage : `${base}${user.profileImage}`;
+              return `${path}?v=${imageCacheKey}`;
+            })() : undefined}
+          />
+          <Text style={[styles.webName, { color: Colors.text }]}>{user?.name || 'Citizen'}</Text>
+          <Text style={[styles.webRole, { color: Colors.primary }]}>{user?.role === 'admin' ? 'ADMINISTRATOR' : 'VERIFIED CITIZEN'}</Text>
+          
+          <View style={styles.webInfoBox}>
+            <View style={styles.webInfoRow}>
+              <Text style={[styles.webInfoLabel, { color: Colors.secondaryText }]}>EMAIL</Text>
+              <Text style={[styles.webInfoVal, { color: Colors.text }]}>{user?.email || 'N/A'}</Text>
+            </View>
+            <View style={[styles.webInfoDivider, { backgroundColor: Colors.border }]} />
+            <View style={styles.webInfoRow}>
+              <Text style={[styles.webInfoLabel, { color: Colors.secondaryText }]}>PHONE</Text>
+              <Text style={[styles.webInfoVal, { color: Colors.text }]}>{user?.phone || 'N/A'}</Text>
+            </View>
+          </View>
+        </MotiView>
+
+        <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 400, delay: 200 }} style={styles.webActionsGroup}>
+          <TouchableOpacity 
+            style={[styles.webActionBtn, { backgroundColor: Colors.card, borderColor: Colors.border }]}
+            onPress={() => router.push('/edit-profile')}
+            activeOpacity={0.7}
+          >
+            <Edit3 size={18} color={Colors.primary} />
+            <Text style={[styles.webActionText, { color: Colors.text }]}>Edit Profile Details</Text>
+            <ChevronRight size={18} color={Colors.secondaryText} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.webActionBtn, { backgroundColor: Colors.card, borderColor: Colors.border }]}
+            onPress={() => router.push('/settings')}
+            activeOpacity={0.7}
+          >
+            <Settings size={18} color={Colors.primary} />
+            <Text style={[styles.webActionText, { color: Colors.text }]}>Account Settings</Text>
+            <ChevronRight size={18} color={Colors.secondaryText} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.webActionBtn, { backgroundColor: Colors.card, borderColor: Colors.error + '40' }]}
+            onPress={() => setLogoutVisible(true)}
+            activeOpacity={0.7}
+          >
+            <LogOut size={18} color={Colors.error} />
+            <Text style={[styles.webActionText, { color: Colors.error }]}>Sign Out</Text>
+          </TouchableOpacity>
+        </MotiView>
+      </View>
+
+      <View style={styles.webProfileRight}>
+        <MotiView from={{ opacity: 0, translateX: 15 }} animate={{ opacity: 1, translateX: 0 }} transition={{ type: 'timing', duration: 400, delay: 300 }}>
+          <Text style={[styles.webSectionTitle, { color: Colors.text }]}>Civic Impact</Text>
+          <View style={styles.webStatsGrid}>
+            {[
+              { label: 'Reported', val: stats.reported, icon: Activity, color: Colors.primary },
+              { label: 'Resolved', val: stats.resolved, icon: Activity, color: Colors.success },
+              { label: 'Pending', val: stats.pending, icon: Activity, color: Colors.warning },
+              { label: 'Confirmed', val: stats.confirmed, icon: Activity, color: Colors.primaryLight }
+            ].map((s, i) => (
+              <MotiView key={i} from={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', delay: 350 + (i * 100) }} style={[styles.webStatCard, { backgroundColor: Colors.card, borderColor: Colors.border }]}>
+                <View style={[styles.webStatIconBox, { backgroundColor: s.color + '1A' }]}>
+                  <s.icon color={s.color} size={24} />
+                </View>
+                <View>
+                  {loadingStats ? <ActivityIndicator size="small" color={s.color} /> : <Text style={[styles.webStatVal, { color: Colors.text }]}>{s.val}</Text>}
+                  <Text style={[styles.webStatLabel, { color: Colors.secondaryText }]}>{s.label}</Text>
+                </View>
+              </MotiView>
+            ))}
+          </View>
+        </MotiView>
+      </View>
+    </View>
+  </ScrollView>
+);
+
+// --------------------------------------------------------
+// MOBILE PROFILE
+// --------------------------------------------------------
+const MobileProfile = ({ user, stats, loadingStats, setLogoutVisible, Colors, t, router, imageCacheKey }: any) => (
+  <ScreenContainer scrollable={true} noBottomInset={false}>
+    <MotiView from={{ opacity: 0, translateY: -10 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }} style={styles.mobHeader}>
+      <Text style={[styles.mobTitle, { color: Colors.text }]}>My Profile</Text>
+    </MotiView>
+
+    <View style={styles.mobContent}>
+      <MotiView from={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', damping: 15, delay: 100 }} style={[styles.mobCard, { backgroundColor: Colors.card, borderColor: Colors.border }]}>
+        <Avatar 
+          name={user?.name} 
+          size={72} 
+          style={{ marginBottom: 12 }}
+          imageUri={user?.profileImage ? (() => {
+            const base = Config.API_URL.replace('/api', '').replace(/\/$/, '');
+            const path = user.profileImage.startsWith('http') ? user.profileImage : `${base}${user.profileImage}`;
+            return `${path}?v=${imageCacheKey}`;
+          })() : undefined}
+        />
+        <Text style={[styles.mobName, { color: Colors.text }]}>{user?.name || 'Citizen'}</Text>
+        <Text style={[styles.mobRole, { color: Colors.primary }]}>{user?.role === 'admin' ? 'ADMINISTRATOR' : 'VERIFIED CITIZEN'}</Text>
+        
+        <View style={[styles.mobInfoRow, { borderTopColor: Colors.border }]}>
+          <View style={styles.mobInfoCol}>
+            <Text style={[styles.mobInfoLabel, { color: Colors.secondaryText }]}>Email</Text>
+            <Text style={[styles.mobInfoVal, { color: Colors.text }]} numberOfLines={1}>{user?.email || 'N/A'}</Text>
+          </View>
+          <View style={[styles.mobInfoDivider, { backgroundColor: Colors.border }]} />
+          <View style={styles.mobInfoCol}>
+            <Text style={[styles.mobInfoLabel, { color: Colors.secondaryText }]}>Phone</Text>
+            <Text style={[styles.mobInfoVal, { color: Colors.text }]} numberOfLines={1}>{user?.phone || 'N/A'}</Text>
+          </View>
+        </View>
+      </MotiView>
+
+      <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 200 }}>
+        <Text style={[styles.mobSectionTitle, { color: Colors.text }]}>Civic Impact</Text>
+        <View style={styles.mobStatsGrid}>
+          {[
+            { label: 'Reported', val: stats.reported, color: Colors.primary },
+            { label: 'Resolved', val: stats.resolved, color: Colors.success },
+            { label: 'Pending', val: stats.pending, color: Colors.warning },
+            { label: 'Confirmed', val: stats.confirmed, color: Colors.primaryLight }
+          ].map((s, i) => (
+            <MotiView key={i} from={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', delay: 250 + (i * 100) }} style={[styles.mobStatCard, { backgroundColor: Colors.card, borderColor: Colors.border }]}>
+              {loadingStats ? <ActivityIndicator size="small" color={s.color} /> : <Text style={[styles.mobStatVal, { color: s.color }]}>{s.val}</Text>}
+              <Text style={[styles.mobStatLabel, { color: Colors.secondaryText }]}>{s.label}</Text>
+            </MotiView>
+          ))}
+        </View>
+      </MotiView>
+
+      <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 300 }}>
+        <Text style={[styles.mobSectionTitle, { color: Colors.text }]}>Account Options</Text>
+        <View style={styles.mobActionsList}>
+          <TouchableOpacity style={[styles.mobActionRow, { backgroundColor: Colors.card, borderColor: Colors.border }]} onPress={() => router.push('/edit-profile')} activeOpacity={0.7}>
+            <View style={[styles.mobActionIconBox, { backgroundColor: Colors.primary + '1A' }]}><Edit3 size={18} color={Colors.primary} /></View>
+            <Text style={[styles.mobActionText, { color: Colors.text }]}>Edit Profile Details</Text>
+            <ChevronRight size={18} color={Colors.secondaryText} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+          
+          <TouchableOpacity style={[styles.mobActionRow, { backgroundColor: Colors.card, borderColor: Colors.border }]} onPress={() => router.push('/settings')} activeOpacity={0.7}>
+            <View style={[styles.mobActionIconBox, { backgroundColor: Colors.secondaryText + '1A' }]}><Settings size={18} color={Colors.secondaryText} /></View>
+            <Text style={[styles.mobActionText, { color: Colors.text }]}>Settings</Text>
+            <ChevronRight size={18} color={Colors.secondaryText} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.mobActionRow, { backgroundColor: Colors.card, borderColor: Colors.error + '40' }]} onPress={() => setLogoutVisible(true)} activeOpacity={0.7}>
+            <View style={[styles.mobActionIconBox, { backgroundColor: Colors.error + '1A' }]}><LogOut size={18} color={Colors.error} /></View>
+            <Text style={[styles.mobActionText, { color: Colors.error }]}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
+      </MotiView>
+    </View>
+  </ScreenContainer>
+);
+
+// --------------------------------------------------------
+// MAIN COMPONENT
+// --------------------------------------------------------
 export default function Profile() {
   const { colors: Colors } = useTheme();
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web';
-  const isMobileApp = Platform.OS !== 'web';
-  const isDesktopWeb = isWeb && width >= 768;
-  const styles = React.useMemo(() => getStyles(Colors, isDesktopWeb, isMobileApp), [Colors, isDesktopWeb, isMobileApp]);
+  const isDesktopWeb = Platform.OS === 'web' && width >= 768;
 
   const { user, setUser, logout } = useAuth();
   const router = useRouter();
 
-  // States
   const [stats, setStats] = useState({ reported: 0, resolved: 0, pending: 0, confirmed: 0 });
   const [loadingStats, setLoadingStats] = useState(true);
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [error, setError] = useState('');
-  // Cache-bust key: refreshed every time profile tab is focused so Android never shows stale image
   const [imageCacheKey, setImageCacheKey] = useState(() => Date.now());
 
   const fetchProfileStats = async () => {
     setLoadingStats(true);
     setError('');
     try {
-      // 1. Refetch authoritative user profile from backend on every focus
       try {
         const userRes = await api.get('/users/me');
         if (userRes && userRes.data) {
           setUser(userRes.data);
-          // Always bump cache key so Avatar re-renders even if filename is same
           setImageCacheKey(Date.now());
         }
       } catch (e) {
         console.warn('Failed to refresh user profile:', e);
       }
 
-      // 2. Fetch stats
       const statsData = await complaintService.getUserStats();
       setStats({
         reported: statsData.reported || 0,
@@ -72,9 +234,6 @@ export default function Profile() {
     }
   };
 
-  // Empty deps [] = runs on EVERY screen focus, not only when user.id changes.
-  // This is critical: Web upload changes profileImage but NOT user.id,
-  // so [user?.id] would never trigger a re-fetch.
   useFocusEffect(
     useCallback(() => {
       fetchProfileStats();
@@ -87,308 +246,248 @@ export default function Profile() {
     router.replace('/login');
   };
 
+  if (isDesktopWeb) {
+    return (
+      <>
+        <WebProfile user={user} stats={stats} loadingStats={loadingStats} setLogoutVisible={setLogoutVisible} Colors={Colors} t={t} router={router} imageCacheKey={imageCacheKey} />
+        <ConfirmDialog visible={logoutVisible} title="Sign Out" message="Are you sure you want to sign out?" confirmText="Sign Out" cancelText="Cancel" isDestructive onConfirm={handleLogout} onCancel={() => setLogoutVisible(false)} />
+      </>
+    );
+  }
+
   return (
-    <ScreenContainer scrollable={true} noBottomInset={false}>
-      <Text style={styles.headerTitle}>{t('Profile')}</Text>
-
-      {/* Profile Card */}
-      <View style={styles.profileCard}>
-        <Avatar 
-          name={user?.name} 
-          size={isDesktopWeb ? 80 : isMobileApp ? 60 : 60} 
-          style={styles.avatar}
-          imageUri={user?.profileImage ? (
-            // Append cache-busting key so React Native Image never serves a stale cache
-            // when the same path was used before but the file was replaced on the server
-            (() => {
-              const base = Config.API_URL.replace('/api', '').replace(/\/$/, '');
-              const path = user.profileImage!.startsWith('http')
-                ? user.profileImage!
-                : `${base}${user.profileImage}`;
-              return `${path}?v=${imageCacheKey}`;
-            })()
-          ) : undefined}
-        />
-        <Text style={styles.name}>{user?.name || 'Citizen'}</Text>
-        <Text style={styles.roleLabel}>{user?.role === 'admin' ? 'Administrator' : 'Verified Citizen'}</Text>
-        
-        <View style={styles.infoRow}>
-          <View style={styles.infoItem}>
-            <Text style={styles.infoLabel}>{t('Email')}</Text>
-            <Text style={styles.infoVal} numberOfLines={1}>{user?.email || 'N/A'}</Text>
-          </View>
-          <View style={styles.infoDivider} />
-          <View style={styles.infoItem}>
-            <Text style={styles.infoLabel}>{t('Phone')}</Text>
-            <Text style={styles.infoVal}>{user?.phone || 'N/A'}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Statistics Section */}
-      <View style={styles.statsSection}>
-        <Text style={styles.sectionLabel}>My Civic Impact</Text>
-        <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            {loadingStats ? (
-              <ActivityIndicator size="small" color={Colors.primaryLight} />
-            ) : (
-              <Text style={styles.statVal}>{stats.reported}</Text>
-            )}
-            <Text style={styles.statLabel}>Reported</Text>
-          </View>
-          
-          <View style={styles.statBox}>
-            {loadingStats ? (
-              <ActivityIndicator size="small" color={Colors.success} />
-            ) : (
-              <Text style={[styles.statVal, { color: Colors.success }]}>{stats.resolved}</Text>
-            )}
-            <Text style={styles.statLabel}>{t('Resolved')}</Text>
-          </View>
-          
-          <View style={styles.statBox}>
-            {loadingStats ? (
-              <ActivityIndicator size="small" color={Colors.warning} />
-            ) : (
-              <Text style={[styles.statVal, { color: Colors.warning }]}>{stats.pending}</Text>
-            )}
-            <Text style={styles.statLabel}>{t('Pending')}</Text>
-          </View>
-          
-          <View style={styles.statBox}>
-            {loadingStats ? (
-              <ActivityIndicator size="small" color={Colors.primaryLight} />
-            ) : (
-              <Text style={[styles.statVal, { color: Colors.primaryLight }]}>{stats.confirmed}</Text>
-            )}
-            <Text style={styles.statLabel}>Confirmed</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Actions List */}
-      <View style={styles.actionsSection}>
-        <Text style={styles.sectionLabel}>Account Options</Text>
-
-        {/* Edit Profile */}
-        <TouchableOpacity 
-          style={[styles.actionRow, { borderColor: 'rgba(59, 130, 246, 0.15)', backgroundColor: 'rgba(59, 130, 246, 0.02)' }]} 
-          onPress={() => router.push('/edit-profile')}
-          activeOpacity={0.7}
-        >
-          <View style={styles.actionLeft}>
-            <Edit3 size={20} color={Colors.primaryLight} />
-            <Text style={[styles.actionText, { color: Colors.primaryLight }]}>{t('EditProfile')}</Text>
-          </View>
-          <ChevronRight size={18} color={Colors.primaryLight} />
-        </TouchableOpacity>
-
-        {/* Admin Panel Console */}
-        {user?.role === 'admin' && (
-          <TouchableOpacity 
-            style={[styles.actionRow, { borderColor: 'rgba(59, 130, 246, 0.15)', backgroundColor: 'rgba(59, 130, 246, 0.02)' }]} 
-            onPress={() => router.push('/admin/dashboard')}
-            activeOpacity={0.7}
-          >
-            <View style={styles.actionLeft}>
-              <Settings size={20} color={Colors.primaryLight} />
-              <Text style={[styles.actionText, { color: Colors.primaryLight }]}>{t('AdminDashboard')}</Text>
-            </View>
-            <ChevronRight size={18} color={Colors.primaryLight} />
-          </TouchableOpacity>
-        )}
-
-        {/* Settings Screen */}
-        <TouchableOpacity 
-          style={styles.actionRow} 
-          onPress={() => router.push('/settings')}
-          activeOpacity={0.7}
-        >
-          <View style={styles.actionLeft}>
-            <Settings size={20} color={Colors.secondaryText} />
-            <Text style={styles.actionText}>{t('Settings')}</Text>
-          </View>
-          <ChevronRight size={18} color={Colors.secondaryText} />
-        </TouchableOpacity>
-
-        {/* Help Screen */}
-        <TouchableOpacity 
-          style={styles.actionRow} 
-          onPress={() => alert('Support portal: support@civiccare.com')}
-          activeOpacity={0.7}
-        >
-          <View style={styles.actionLeft}>
-            <HelpCircle size={20} color={Colors.secondaryText} />
-            <Text style={styles.actionText}>Help & Support</Text>
-          </View>
-          <ChevronRight size={18} color={Colors.secondaryText} />
-        </TouchableOpacity>
-
-        {/* Logout Trigger */}
-        <TouchableOpacity 
-          style={[styles.actionRow, styles.logoutRow]} 
-          onPress={() => setLogoutVisible(true)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.actionLeft}>
-            <LogOut size={20} color={Colors.error} />
-            <Text style={[styles.actionText, { color: Colors.error }]}>{t('SignOut')}</Text>
-          </View>
-          <ChevronRight size={18} color={Colors.error} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Logout Confirmation */}
-      <ConfirmDialog
-        visible={logoutVisible}
-        title="Sign Out"
-        message="Are you sure you want to sign out of CivicCare? You will need to enter your email and password to log back in."
-        confirmText="Sign Out"
-        cancelText="Cancel"
-        isDestructive
-        onConfirm={handleLogout}
-        onCancel={() => setLogoutVisible(false)}
-      />
-    </ScreenContainer>
+    <>
+      <MobileProfile user={user} stats={stats} loadingStats={loadingStats} setLogoutVisible={setLogoutVisible} Colors={Colors} t={t} router={router} imageCacheKey={imageCacheKey} />
+      <ConfirmDialog visible={logoutVisible} title="Sign Out" message="Are you sure you want to sign out?" confirmText="Sign Out" cancelText="Cancel" isDestructive onConfirm={handleLogout} onCancel={() => setLogoutVisible(false)} />
+    </>
   );
 }
 
-const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleSheet.create({
-  container: {
+// --------------------------------------------------------
+// STYLES
+// --------------------------------------------------------
+const styles = StyleSheet.create({
+  // WEB STYLES
+  webContainer: {
     flex: 1,
-    backgroundColor: Colors.background,
+    padding: 32,
   },
-  scrollContent: {
-    paddingHorizontal: isDesktop ? 0 : isMobile ? 16 : 0,
-    paddingVertical: isDesktop ? 16 : isMobile ? 12 : 16,
-    paddingBottom: isDesktop ? 40 : isMobile ? 24 : 40,
-  },
-  headerTitle: {
-    fontSize: isDesktop ? 26 : isMobile ? 22 : 26,
-    fontWeight: '900',
-    color: Colors.text,
-    marginBottom: isDesktop ? 20 : isMobile ? 16 : 20,
-    marginTop: isDesktop ? 8 : isMobile ? 4 : 8,
-  },
-  profileCard: {
-    backgroundColor: Colors.card,
-    borderRadius: isDesktop ? 20 : isMobile ? 16 : 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: isDesktop ? 24 : isMobile ? 20 : 24,
-    alignItems: 'center',
-    marginBottom: isDesktop ? 24 : isMobile ? 20 : 24,
-  },
-  avatar: {
-    marginBottom: isDesktop ? 16 : isMobile ? 12 : 16,
-  },
-  name: {
-    fontSize: isDesktop ? 20 : isMobile ? 18 : 20,
+  webTitle: {
+    fontSize: 28,
     fontWeight: '800',
-    color: Colors.text,
+    letterSpacing: -0.5,
+    marginBottom: 32,
   },
-  roleLabel: {
-    fontSize: isDesktop ? 13 : isMobile ? 12 : 13,
-    color: Colors.primaryLight,
+  webProfileLayout: {
+    flexDirection: 'row',
+    gap: 32,
+  },
+  webProfileLeft: {
+    width: 320,
+    gap: 24,
+  },
+  webCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 32,
+    alignItems: 'center',
+  },
+  webName: {
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 16,
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  webRole: {
+    fontSize: 12,
     fontWeight: '700',
-    marginTop: 4,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  infoRow: {
-    flexDirection: 'row',
+  webInfoBox: {
     width: '100%',
-    marginTop: isDesktop ? 24 : isMobile ? 20 : 24,
-    paddingTop: isDesktop ? 16 : isMobile ? 12 : 16,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    marginTop: 24,
+    gap: 16,
   },
-  infoItem: {
-    flex: 1,
+  webInfoRow: {
     alignItems: 'center',
   },
-  infoDivider: {
-    width: 1,
-    backgroundColor: Colors.border,
+  webInfoDivider: {
+    height: 1,
+    width: '100%',
   },
-  infoLabel: {
-    fontSize: isDesktop ? 12 : isMobile ? 11 : 12,
-    color: Colors.secondaryText,
+  webInfoLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 4,
+    letterSpacing: 0.5,
+  },
+  webInfoVal: {
+    fontSize: 14,
     fontWeight: '600',
+  },
+  webActionsGroup: {
+    gap: 12,
+  },
+  webActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+    gap: 12,
+  },
+  webActionText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  webProfileRight: {
+    flex: 1,
+  },
+  webSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 16,
+  },
+  webStatsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+  webStatCard: {
+    width: '48%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 24,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 16,
+  },
+  webStatIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webStatVal: {
+    fontSize: 24,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  webStatLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+
+  // MOBILE STYLES
+  mobHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 12,
+  },
+  mobTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  mobContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
+  mobCard: {
+    alignItems: 'center',
+    paddingTop: 24,
+    paddingBottom: 0,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 24,
+    overflow: 'hidden',
+  },
+  mobName: {
+    fontSize: 20,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  mobRole: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 20,
+  },
+  mobInfoRow: {
+    flexDirection: 'row',
+    width: '100%',
+    borderTopWidth: 1,
+  },
+  mobInfoCol: {
+    flex: 1,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  mobInfoDivider: {
+    width: 1,
+    height: '100%',
+  },
+  mobInfoLabel: {
+    fontSize: 10,
+    fontWeight: '700',
     textTransform: 'uppercase',
     marginBottom: 4,
   },
-  infoVal: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
-    color: Colors.text,
-    fontWeight: '700',
-  },
-  statsSection: {
-    marginBottom: isDesktop ? 24 : isMobile ? 20 : 24,
-  },
-  sectionLabel: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
-    fontWeight: '800',
-    color: Colors.secondaryText,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: isDesktop ? 12 : isMobile ? 10 : 12,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: isDesktop ? 12 : isMobile ? 8 : 12,
-  },
-  statBox: {
-    width: isDesktop ? '23.5%' : isMobile ? '48%' : '47.5%',
-    flexGrow: 1,
-    backgroundColor: Colors.card,
-    borderRadius: isDesktop ? 16 : isMobile ? 12 : 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: isDesktop ? 16 : isMobile ? 12 : 16,
-    alignItems: 'center',
-    gap: isDesktop ? 4 : isMobile ? 2 : 4,
-  },
-  statVal: {
-    fontSize: isDesktop ? 24 : isMobile ? 20 : 24,
-    fontWeight: '900',
-    color: Colors.primaryLight,
-  },
-  statLabel: {
-    fontSize: isDesktop ? 12 : isMobile ? 10 : 12,
-    color: Colors.secondaryText,
+  mobInfoVal: {
+    fontSize: 13,
     fontWeight: '600',
   },
-  actionsSection: {
-    marginBottom: isDesktop ? 20 : isMobile ? 16 : 20,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: Colors.card,
-    borderRadius: isDesktop ? 12 : isMobile ? 10 : 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: isDesktop ? 16 : isMobile ? 12 : 16,
-    paddingVertical: isDesktop ? 16 : isMobile ? 12 : 16,
-    marginBottom: isDesktop ? 10 : isMobile ? 8 : 10,
-  },
-  logoutRow: {
-    borderColor: 'rgba(239, 68, 68, 0.15)',
-    backgroundColor: 'rgba(239, 68, 68, 0.02)',
-  },
-  actionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: isDesktop ? 12 : isMobile ? 10 : 12,
-  },
-  actionText: {
-    fontSize: isDesktop ? 15 : isMobile ? 14 : 15,
+  mobSectionTitle: {
+    fontSize: 16,
     fontWeight: '700',
-    color: Colors.text,
+    marginBottom: 16,
+  },
+  mobStatsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 32,
+  },
+  mobStatCard: {
+    width: '48%',
+    padding: 16,
+    borderWidth: 1,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  mobStatVal: {
+    fontSize: 24,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  mobStatLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  mobActionsList: {
+    gap: 12,
+  },
+  mobActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    gap: 12,
+  },
+  mobActionIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobActionText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

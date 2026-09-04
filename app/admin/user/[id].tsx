@@ -173,15 +173,15 @@ export default function AdminUserDetailsScreen() {
         </View>
 
         {/* User's Complaints */}
-        <Text style={styles.sectionTitle}>User's Complaints ({user.complaints.length})</Text>
+        <Text style={styles.sectionTitle}>User's Complaints ({(user.complaints || []).length})</Text>
         
-        {user.complaints.length === 0 ? (
+        {(user.complaints || []).length === 0 ? (
           <View style={styles.emptyCard}>
             <FileText size={32} color={Colors.secondaryText} />
             <Text style={styles.emptyText}>This user has not submitted any complaints.</Text>
           </View>
         ) : (
-          user.complaints.map(c => (
+          (user.complaints || []).map(c => (
             <TouchableOpacity 
               key={c.id} 
               style={styles.complaintCard}

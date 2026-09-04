@@ -73,12 +73,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (Platform.OS !== 'web') {
               notificationService.syncPushToken();
             }
-          } catch (error) {
-            console.error('Session expired or invalid:', error);
-            await deleteTokenHelper();
-            delete api.defaults.headers.common['Authorization'];
-            setUser(null);
-            setToken(null);
+          } catch (error: any) {
+            console.error('Auth session restoration error:', error.message || error);
+            
+            // Only clear session if the server explicitly rejected the token (401/403) 
+            // or the user no longer exists in the DB (404)
+            const isAuthFailure = error.response && [401, 403, 404].includes(error.response.status);
+            
+            if (isAuthFailure) {
+              console.warn('Session expired or invalid. Logging out.');
+              await deleteTokenHelper();
+              delete api.defaults.headers.common['Authorization'];
+              setUser(null);
+              setToken(null);
+            }
           }
         }
       } catch (error) {

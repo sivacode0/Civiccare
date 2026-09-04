@@ -17,7 +17,6 @@ import { handleApiError } from '../../services/api';
 import { 
   Camera, 
   Image as ImageIcon, 
-  Sparkles, 
   Check, 
   ChevronDown, 
   MapPin, 
@@ -25,7 +24,7 @@ import {
   Trash2,
   RotateCcw
 } from 'lucide-react-native';
-import { AIAnalysisResult } from '../../types/ai';
+import { MotiView } from 'moti';
 
 export default function ReportComplaint() {
   const { colors: Colors } = useTheme();
@@ -60,10 +59,7 @@ export default function ReportComplaint() {
   const [priorityModalVisible, setPriorityModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState('');
-  const [aiResult, setAiResult] = useState<AIAnalysisResult | null>(null);
-  const [aiError, setAiError] = useState('');
 
   // Field Validations
   const [titleError, setTitleError] = useState('');
@@ -128,8 +124,6 @@ export default function ReportComplaint() {
   // Image Picking
   const pickImageFromGallery = async () => {
     setError('');
-    setAiResult(null);
-    setAiError('');
 
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
@@ -144,14 +138,13 @@ export default function ReportComplaint() {
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri);
+      const selectedUri = result.assets[0].uri;
+      setImageUri(selectedUri);
     }
   };
 
   const takePhoto = async () => {
     setError('');
-    setAiResult(null);
-    setAiError('');
 
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissionResult.granted) {
@@ -165,57 +158,8 @@ export default function ReportComplaint() {
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
-      setImageUri(result.assets[0].uri);
-    }
-  };
-
-  const handleAnalyzeWithAI = async () => {
-    if (!imageUri) {
-      setAiError('Please upload/take a photo first for AI analysis.');
-      return;
-    }
-
-    setAiLoading(true);
-    setAiError('');
-    setAiResult(null);
-    
-    try {
-      const result: any = await complaintService.analyzeImage(imageUri);
-      
-      if (!result.success) {
-        setAiError(result.error || 'Unable to analyze this image. You can enter the complaint details manually.');
-        return;
-      }
-      
-      setAiResult(result);
-      
-      if (result.description) {
-        setDescription(result.description);
-      }
-      
-      const mappedCat = CIVIC_CATEGORIES.find(c => 
-        c.toLowerCase().includes(result.category.toLowerCase()) || 
-        result.category.toLowerCase().includes(c.toLowerCase())
-      );
-      if (mappedCat) setCategory(mappedCat);
-      
-      if (result.severity) setPriority(result.severity as ComplaintPriority);
-      
-      if (result.confidence && result.confidence < 50) {
-        setAiError("AI could not confidently identify the issue. Please review and select the category manually.");
-      } else {
-        alert("AI analysis completed! Fields have been auto-populated. Please review them.");
-      }
-      
-    } catch (err) {
-      const errorMsg = handleApiError(err);
-      if (errorMsg.includes('unreachable') || errorMsg.includes('connect')) {
-        setAiError('AI analysis service is currently unavailable.');
-      } else {
-        setAiError('Unable to analyze this image. You can enter the complaint details manually.');
-      }
-    } finally {
-      setAiLoading(false);
+      const selectedUri = result.assets[0].uri;
+      setImageUri(selectedUri);
     }
   };
 
@@ -256,6 +200,17 @@ export default function ReportComplaint() {
 
     setLoading(true);
     try {
+      let finalImageUri = imageUri;
+      if (imageUri) {
+        try {
+          finalImageUri = await complaintService.uploadComplaintImage(imageUri);
+        } catch (uploadErr: any) {
+          setError(`Image upload failed: ${uploadErr.message}`);
+          setLoading(false);
+          return;
+        }
+      }
+
       await complaintService.createComplaint({
         title: title.trim(),
         description: description.trim(),
@@ -265,7 +220,7 @@ export default function ReportComplaint() {
         longitude,
         priority,
         anonymous,
-        imageUri: imageUri || undefined,
+        imageUri: finalImageUri || undefined,
         userId: user.id,
       });
 
@@ -294,17 +249,17 @@ export default function ReportComplaint() {
           <View style={styles.formContainer}>
             
             {/* Page Header */}
-            <View style={styles.headerBlock}>
+            <MotiView from={{ opacity: 0, translateY: -10 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }} style={styles.headerBlock}>
               <Text style={styles.headerTitle}>{t('reportIssue')}</Text>
               <Text style={styles.headerSubtitle}>
                 Submit details regarding the civic issue to notify municipal authorities.
               </Text>
-            </View>
+            </MotiView>
 
             {error ? <ErrorMessage message={error} /> : null}
 
             {/* 1. Complaint Title */}
-            <View style={styles.fieldSection}>
+            <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 100 }} style={styles.fieldSection}>
               <Input 
                 label={t('Title')}
                 placeholder="e.g. Overflowing garbage dump bin"
@@ -312,10 +267,10 @@ export default function ReportComplaint() {
                 onChangeText={(val) => { setTitle(val); if (titleError) setTitleError(''); }}
                 error={titleError}
               />
-            </View>
+            </MotiView>
 
             {/* 2. Detailed Description */}
-            <View style={styles.fieldSection}>
+            <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 200 }} style={styles.fieldSection}>
               <Input 
                 label={t('Description')}
                 placeholder="Provide relevant details about the issue so municipal inspectors can understand it better..."
@@ -325,13 +280,16 @@ export default function ReportComplaint() {
                 onChangeText={(val) => { setDescription(val); if (descriptionError) setDescriptionError(''); }}
                 error={descriptionError}
               />
-            </View>
+            </MotiView>
 
             {/* 3. Category & Priority Grid (2-Column on Desktop/Tablet, 1-Column on Mobile) */}
-            <View style={[
-              styles.gridRow, 
-              useTwoColumns ? { flexDirection: 'row', gap: gridGap } : { flexDirection: 'column', gap: 16 }
-            ]}>
+            <MotiView 
+              from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 300 }}
+              style={[
+                styles.gridRow, 
+                useTwoColumns ? { flexDirection: 'row', gap: gridGap } : { flexDirection: 'column', gap: 16 }
+              ]}
+            >
               {/* Category Column */}
               <View style={styles.gridCol}>
                 <Text style={styles.fieldLabel}>{t('Category')}</Text>
@@ -357,10 +315,10 @@ export default function ReportComplaint() {
                   <ChevronDown size={18} color={Colors.secondaryText} />
                 </TouchableOpacity>
               </View>
-            </View>
+            </MotiView>
 
             {/* 4. Incident Location */}
-            <View style={styles.fieldSection}>
+            <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 400 }} style={styles.fieldSection}>
               <View style={styles.locationHeaderRow}>
                 <Text style={styles.fieldLabel}>{t('Location')}</Text>
                 <TouchableOpacity 
@@ -396,10 +354,10 @@ export default function ReportComplaint() {
                   </Text>
                 </View>
               ) : null}
-            </View>
+            </MotiView>
 
             {/* 5. Evidence Photo */}
-            <View style={styles.fieldSection}>
+            <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 500 }} style={styles.fieldSection}>
               <Text style={styles.fieldLabel}>{t('UploadPhoto')}</Text>
               <View style={styles.mediaContainer}>
                 {imageUri ? (
@@ -417,7 +375,7 @@ export default function ReportComplaint() {
 
                       <TouchableOpacity 
                         style={[styles.actionBadgeBtn, styles.removeBadgeBtn]} 
-                        onPress={() => { setImageUri(null); setAiResult(null); }}
+                        onPress={() => setImageUri(null)}
                         activeOpacity={0.8}
                       >
                         <Trash2 size={14} color="#ffffff" />
@@ -441,64 +399,31 @@ export default function ReportComplaint() {
                   </View>
                 )}
               </View>
-            </View>
+            </MotiView>
 
-            {/* 6. AI Analysis Block (Optional) */}
-            {imageUri ? (
-              <View style={styles.aiSection}>
-                <Button 
-                  title="Analyze with Smart AI" 
-                  onPress={handleAnalyzeWithAI}
-                  variant="outline"
-                  loading={aiLoading}
-                  loadingLabel="Analyzing image..."
-                  style={styles.aiButton}
-                  textStyle={{ color: Colors.text }}
-                />
+            {/* 6. Anonymous Toggle */}
+            <MotiView from={{ opacity: 0, translateY: 15 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 600 }}>
+              <TouchableOpacity 
+                style={styles.checkboxRow}
+                onPress={() => setAnonymous(!anonymous)}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.checkbox, anonymous && styles.checkboxActive]}>
+                  {anonymous && <Check size={14} color="#ffffff" />}
+                </View>
+                <Text style={styles.checkboxLabel}>Submit anonymously (protect identity)</Text>
+              </TouchableOpacity>
+            </MotiView>
 
-                {aiError ? (
-                  <Text style={styles.aiErrorText}>{aiError}</Text>
-                ) : null}
-
-                {aiResult && aiResult.success ? (
-                  <View style={styles.aiResultCard}>
-                    <View style={styles.aiResultHeader}>
-                      <Sparkles size={16} color="#FACC15" />
-                      <Text style={styles.aiResultTitle}>AI Detections ({aiResult.confidence}%)</Text>
-                    </View>
-                    <Text style={styles.aiResultDesc}>{aiResult.description}</Text>
-                    <View style={styles.aiBadgesRow}>
-                      <View style={styles.aiBadge}>
-                        <Text style={styles.aiBadgeLabel}>Category: {aiResult.category}</Text>
-                      </View>
-                      <View style={styles.aiBadge}>
-                        <Text style={styles.aiBadgeLabel}>Severity: {aiResult.severity}</Text>
-                      </View>
-                    </View>
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-
-            {/* 7. Anonymous Toggle */}
-            <TouchableOpacity 
-              style={styles.checkboxRow}
-              onPress={() => setAnonymous(!anonymous)}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.checkbox, anonymous && styles.checkboxActive]}>
-                {anonymous && <Check size={14} color="#ffffff" />}
-              </View>
-              <Text style={styles.checkboxLabel}>Submit anonymously (protect identity)</Text>
-            </TouchableOpacity>
-
-            {/* 8. Submit Button */}
-            <Button 
-              title={t('SubmitComplaint')} 
-              onPress={handleSubmit} 
-              loading={loading}
-              style={styles.submitBtn}
-            />
+            {/* 7. Submit Button */}
+            <MotiView from={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', damping: 15, delay: 700 }}>
+              <Button 
+                title={t('SubmitComplaint')} 
+                onPress={handleSubmit} 
+                loading={loading}
+                style={styles.submitBtn}
+              />
+            </MotiView>
 
           </View>
         </ScrollView>
@@ -723,60 +648,6 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
     color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
-  },
-  aiSection: {
-    marginBottom: 20,
-    width: '100%',
-    gap: 12,
-  },
-  aiButton: {
-    borderColor: '#3B82F6',
-  },
-  aiErrorText: {
-    color: Colors.warning,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  aiResultCard: {
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(37, 99, 235, 0.2)',
-    gap: 8,
-  },
-  aiResultHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  aiResultTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Colors.primaryLight,
-    textTransform: 'uppercase',
-  },
-  aiResultDesc: {
-    fontSize: 14,
-    color: Colors.text,
-    lineHeight: 20,
-  },
-  aiBadgesRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  aiBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  aiBadgeLabel: {
-    fontSize: 12,
-    color: Colors.secondaryText,
-    fontWeight: '600',
   },
   checkboxRow: {
     flexDirection: 'row',

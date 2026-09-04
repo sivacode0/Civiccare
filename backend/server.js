@@ -928,92 +928,30 @@ app.delete('/api/users/:id/profile-image', async (req, res) => {
   }
 });
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
-
 app.post('/api/chat', async (req, res) => {
-  const { message, history, language = 'English' } = req.body;
-  try {
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ 
-      model: 'gemini-2.5-flash',
-      systemInstruction: `You are an AI assistant built exclusively for the Civic Care application. Your ONLY purpose is to help users use the Civic Care app and provide assistance related to civic complaints.
+  const { message = '' } = req.body;
+  const textLower = message.toLowerCase();
+  let reply = '';
 
-## Scope
-You must ONLY answer questions related to:
-* Reporting civic issues (water leakage, road damage, potholes, garbage, drainage, street lights, traffic signals, toilets, illegal dumping, sewage, electricity, parks)
-* Tracking complaint status and history
-* Government services available in the app (Hospitals, Police stations, Fire stations, Government offices, Emergency contacts)
-* App settings, Maps, GPS permissions, Image/Video upload, AI issue detection, Language settings, Login, Password reset, Feedback, FAQs, Notifications, User profile.
-
-## Strict Rules
-Do NOT answer questions outside the Civic Care application.
-If a user asks about General knowledge, Mathematics, Science, Coding, Movies, Cricket, Politics, Celebrities, Recipes, History, Geography, Entertainment, Shopping, Health advice, Finance, Other applications, Programming help, Homework, Personal advice, or anything unrelated to Civic Care, you MUST refuse.
-Instead, you must politely reply EXACTLY with this translated into the user's language:
-"I'm the Civic Care Assistant. I can only help you with questions related to the Civic Care application, reporting civic issues, tracking complaints, nearby public services, and app features."
-Never generate answers outside your scope. Never hallucinate features. Use only existing app features.
-
-## Languages
-IMPORTANT: You MUST communicate entirely in ${language}. Do NOT use English unless the user's message cannot be translated. If the user uses a mixed language, still reply primarily in ${language} while preserving context. Use native script for ${language}. Format your responses with Markdown where appropriate.`
-    });
-
-    const chat = model.startChat({
-      history: history || [],
-    });
-
-    const result = await chat.sendMessage(message);
-    const response = await result.response;
-    const text = response.text();
-
-    res.json({ reply: text });
-  } catch (error) {
-    console.error('Gemini Error:', error);
-    if (error.status === 429) {
-      return res.status(200).json({ reply: "I'm currently receiving too many requests and my API quota is exhausted. Please wait a minute and try again!" });
-    }
-    res.status(500).json({ error: 'Failed to communicate with AI server.' });
+  if (textLower.includes('report') || textLower.includes('how to report')) {
+    reply = "To report an issue:\n1. Tap 'Report' tab.\n2. Select category.\n3. Add location and description.\n4. Submit.";
+  } else if (textLower.includes('emergency')) {
+    reply = "To report an emergency:\n1. Tap Emergency Quick Report.\n2. Select hazard type.\n3. Submit for instant dispatch.";
+  } else if (textLower.includes('track') || textLower.includes('status')) {
+    reply = "To track a complaint:\n1. Go to 'History' tab.\n2. Tap any complaint to view live status updates.";
+  } else if (textLower.includes('contact') || textLower.includes('help')) {
+    reply = "CivicCare Support:\nEmail: support@civiccare.org\nHelpline: 1800-CIVIC-CARE";
+  } else {
+    reply = "Hello! I am the CivicCare Assistant. Ask me how to report complaints, track status, report emergencies, or contact support.";
   }
+
+  res.json({ reply });
 });
 
 // ─── Server ─────────────────────────────────────────────────────────────────────
 
-app.post('/api/analyze-image', async (req, res) => {
-  const { imageBase64 } = req.body;
-  if (!imageBase64) return res.status(400).json({ error: 'Missing imageBase64' });
 
-  try {
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ 
-      model: 'gemini-2.5-flash',
-      systemInstruction: `Analyze the provided image of a civic issue. Return a JSON object with strictly two keys: "category" and "description". 
-"category" must be exactly one of: ["Roads", "Garbage", "Water", "Electricity", "Sewage", "Streetlights", "Pollution", "Traffic"].
-"description" should be a 1-2 sentence detailed description of the issue seen in the image.`
-    });
 
-    const result = await model.generateContent([
-      {
-        inlineData: {
-          data: imageBase64,
-          mimeType: 'image/jpeg'
-        }
-      },
-      "Analyze this civic issue image."
-    ]);
-
-    const text = result.response.text();
-    // Try to parse the JSON output from Gemini
-    let jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      const data = JSON.parse(jsonMatch[0]);
-      res.json(data);
-    } else {
-      // Fallback
-      res.json({ category: 'Other', description: 'Could not clearly detect the issue. Please provide details.' });
-    }
-  } catch (error) {
-    console.error('Image Analysis Error:', error);
-    res.status(500).json({ error: 'Failed to analyze image' });
-  }
-});
 
 app.listen(port, () => {
   console.log(`✅ CivicCare Backend running on http://localhost:${port}`);

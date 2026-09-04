@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Image, Modal, ActivityIndicator, useWindowDimensions, KeyboardAvoidingView, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import ScreenContainer from '../components/ScreenContainer';
+
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -17,7 +17,6 @@ import { complaintService } from '../services/complaintService';
 import { 
   Camera, 
   Image as ImageIcon, 
-  Sparkles, 
   Check, 
   ChevronDown, 
   MapPin, 
@@ -25,25 +24,19 @@ import {
   Trash2,
   RotateCcw
 } from 'lucide-react-native';
-import { AIAnalysisResult } from '../types/ai';
+import { Config } from '../constants/config';
+import { resolveImageUrl } from '../utils/image';
 
 export default function EditComplaint() {
+  // 1. ALL HOOKS FIRST
   const { colors: Colors } = useTheme();
   const { t } = useLanguage();
   const styles = React.useMemo(() => getStyles(Colors), [Colors]);
-
+  
   const { user } = useAuth();
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
-
-  // Responsive Breakpoints
-  const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
-  const isMobile = !isDesktopWeb;
-
-  // Responsive Layout Settings
-  const horizontalPadding = isDesktopWeb ? 32 : 16;
-  const gridGap = isDesktopWeb ? 24 : 16;
-  const useTwoColumns = isDesktopWeb;
+  const { id } = useLocalSearchParams<{ id: string }>();
 
   // Form Fields State
   const [title, setTitle] = useState('');
@@ -61,16 +54,13 @@ export default function EditComplaint() {
   const [priorityModalVisible, setPriorityModalVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
-  const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState('');
-  const [aiResult, setAiResult] = useState<AIAnalysisResult | null>(null);
-  const [aiError, setAiError] = useState('');
+  const [initialLoading, setInitialLoading] = useState(true);
 
   // Field Validations
   const [titleError, setTitleError] = useState('');
-
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [descriptionError, setDescriptionError] = useState('');
+  const [locationError, setLocationError] = useState('');
 
   React.useEffect(() => {
     if (!id) return;
@@ -94,6 +84,13 @@ export default function EditComplaint() {
     fetchComplaint();
   }, [id]);
 
+  // Responsive Breakpoints
+  const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
+  const isMobile = !isDesktopWeb;
+  const horizontalPadding = isDesktopWeb ? 32 : 16;
+  const gridGap = isDesktopWeb ? 24 : 16;
+  const useTwoColumns = isDesktopWeb;
+
   if (initialLoading) {
     return (
       <SafeAreaView style={styles.container}>
@@ -103,9 +100,6 @@ export default function EditComplaint() {
       </SafeAreaView>
     );
   }
-
-  const [descriptionError, setDescriptionError] = useState('');
-  const [locationError, setLocationError] = useState('');
 
   // Real Device Location Retrieval
   const handleGetCurrentLocation = async () => {
@@ -165,8 +159,6 @@ export default function EditComplaint() {
   // Image Picking
   const pickImageFromGallery = async () => {
     setError('');
-    setAiResult(null);
-    setAiError('');
 
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
@@ -187,8 +179,6 @@ export default function EditComplaint() {
 
   const takePhoto = async () => {
     setError('');
-    setAiResult(null);
-    setAiError('');
 
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissionResult.granted) {
@@ -203,56 +193,6 @@ export default function EditComplaint() {
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
       setImageUri(result.assets[0].uri);
-    }
-  };
-
-  const handleAnalyzeWithAI = async () => {
-    if (!imageUri) {
-      setAiError('Please upload/take a photo first for AI analysis.');
-      return;
-    }
-
-    setAiLoading(true);
-    setAiError('');
-    setAiResult(null);
-    
-    try {
-      const result: any = await complaintService.analyzeImage(imageUri);
-      
-      if (!result.success) {
-        setAiError(result.error || 'Unable to analyze this image. You can enter the complaint details manually.');
-        return;
-      }
-      
-      setAiResult(result);
-      
-      if (result.description) {
-        setDescription(result.description);
-      }
-      
-      const mappedCat = CIVIC_CATEGORIES.find(c => 
-        c.toLowerCase().includes(result.category.toLowerCase()) || 
-        result.category.toLowerCase().includes(c.toLowerCase())
-      );
-      if (mappedCat) setCategory(mappedCat);
-      
-      if (result.severity) setPriority(result.severity as ComplaintPriority);
-      
-      if (result.confidence && result.confidence < 50) {
-        setAiError("AI could not confidently identify the issue. Please review and select the category manually.");
-      } else {
-        alert("AI analysis completed! Fields have been auto-populated. Please review them.");
-      }
-      
-    } catch (err) {
-      const errorMsg = handleApiError(err);
-      if (errorMsg.includes('unreachable') || errorMsg.includes('connect')) {
-        setAiError('AI analysis service is currently unavailable.');
-      } else {
-        setAiError('Unable to analyze this image. You can enter the complaint details manually.');
-      }
-    } finally {
-      setAiLoading(false);
     }
   };
 
@@ -291,9 +231,19 @@ export default function EditComplaint() {
       return;
     }
 
-    
     setLoading(true);
     try {
+      let finalImageUri = imageUri;
+      if (imageUri && (imageUri.startsWith('file:') || imageUri.startsWith('blob:'))) {
+        try {
+          finalImageUri = await complaintService.uploadComplaintImage(imageUri);
+        } catch (uploadErr: any) {
+          setError(`Image upload failed: ${uploadErr.message}`);
+          setLoading(false);
+          return;
+        }
+      }
+
       await api.put(`/complaints/${id}/citizen`, {
         title: title.trim(),
         description: description.trim(),
@@ -301,7 +251,7 @@ export default function EditComplaint() {
         address: location.trim(),
         latitude,
         longitude,
-        imageUri: imageUri || undefined,
+        imageUri: finalImageUri || undefined,
       });
 
       alert('Complaint updated successfully.');
@@ -311,7 +261,6 @@ export default function EditComplaint() {
     } finally {
       setLoading(false);
     }
-
   };
 
   return (
@@ -438,10 +387,21 @@ export default function EditComplaint() {
             <View style={styles.fieldSection}>
               <Text style={styles.fieldLabel}>{t('UploadPhoto')}</Text>
               <View style={styles.mediaContainer}>
-                {imageUri ? (
-                  <View style={styles.previewWrapper}>
-                    <Image source={{ uri: imageUri }} style={styles.previewImage} resizeMode="cover" />
-                    <View style={styles.previewActions}>
+                {imageUri ? (() => {
+                  const constructedUri = resolveImageUrl(imageUri);
+                  console.log(`[Diagnostic] Edit View - Stored image path: ${imageUri}`);
+                  console.log(`[Diagnostic] Edit View - Constructed URL: ${constructedUri}`);
+                  
+                  return (
+                    <View style={styles.previewWrapper}>
+                      <Image 
+                        source={{ uri: constructedUri }} 
+                        style={styles.previewImage} 
+                        resizeMode="cover" 
+                        onLoad={() => console.log(`[Diagnostic] Edit View Image loaded successfully`)}
+                        onError={(e) => console.log(`[Diagnostic] Edit View Image failed to load:`, e.nativeEvent)}
+                      />
+                      <View style={styles.previewActions}>
                       <TouchableOpacity 
                         style={styles.actionBadgeBtn} 
                         onPress={pickImageFromGallery}
@@ -453,7 +413,7 @@ export default function EditComplaint() {
 
                       <TouchableOpacity 
                         style={[styles.actionBadgeBtn, styles.removeBadgeBtn]} 
-                        onPress={() => Alert.alert('Remove Photo', 'Are you sure you want to remove this photo?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => { setImageUri(null); setAiResult(null); }}])}
+                        onPress={() => Alert.alert('Remove Photo', 'Are you sure you want to remove this photo?', [{text: 'Cancel', style: 'cancel'}, {text: 'Remove', style: 'destructive', onPress: () => setImageUri(null)}])}
                         activeOpacity={0.8}
                       >
                         <Trash2 size={14} color="#ffffff" />
@@ -461,7 +421,8 @@ export default function EditComplaint() {
                       </TouchableOpacity>
                     </View>
                   </View>
-                ) : (
+                  );
+                })() : (
                   <View style={styles.uploadOptions}>
                     <TouchableOpacity style={styles.uploadBtn} onPress={takePhoto} activeOpacity={0.7}>
                       <Camera size={26} color={Colors.primaryLight} />
@@ -478,43 +439,6 @@ export default function EditComplaint() {
                 )}
               </View>
             </View>
-
-            {/* 6. AI Analysis Block (Optional) */}
-            {imageUri ? (
-              <View style={styles.aiSection}>
-                <Button 
-                  title="Analyze with Smart AI" 
-                  onPress={handleAnalyzeWithAI}
-                  variant="outline"
-                  loading={aiLoading}
-                  loadingLabel="Analyzing image..."
-                  style={styles.aiButton}
-                  textStyle={{ color: Colors.text }}
-                />
-
-                {aiError ? (
-                  <Text style={styles.aiErrorText}>{aiError}</Text>
-                ) : null}
-
-                {aiResult && aiResult.success ? (
-                  <View style={styles.aiResultCard}>
-                    <View style={styles.aiResultHeader}>
-                      <Sparkles size={16} color="#FACC15" />
-                      <Text style={styles.aiResultTitle}>AI Detections ({aiResult.confidence}%)</Text>
-                    </View>
-                    <Text style={styles.aiResultDesc}>{aiResult.description}</Text>
-                    <View style={styles.aiBadgesRow}>
-                      <View style={styles.aiBadge}>
-                        <Text style={styles.aiBadgeLabel}>Category: {aiResult.category}</Text>
-                      </View>
-                      <View style={styles.aiBadge}>
-                        <Text style={styles.aiBadgeLabel}>Severity: {aiResult.severity}</Text>
-                      </View>
-                    </View>
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
 
             {/* 7. Anonymous Toggle */}
             <TouchableOpacity 
@@ -749,60 +673,6 @@ const getStyles = (Colors: any) => StyleSheet.create({
     color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
-  },
-  aiSection: {
-    marginBottom: 20,
-    width: '100%',
-    gap: 12,
-  },
-  aiButton: {
-    borderColor: '#3B82F6',
-  },
-  aiErrorText: {
-    color: Colors.warning,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  aiResultCard: {
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(37, 99, 235, 0.2)',
-    gap: 8,
-  },
-  aiResultHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  aiResultTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: Colors.primaryLight,
-    textTransform: 'uppercase',
-  },
-  aiResultDesc: {
-    fontSize: 14,
-    color: Colors.text,
-    lineHeight: 20,
-  },
-  aiBadgesRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  aiBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  aiBadgeLabel: {
-    fontSize: 12,
-    color: Colors.secondaryText,
-    fontWeight: '600',
   },
   checkboxRow: {
     flexDirection: 'row',

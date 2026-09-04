@@ -36,7 +36,7 @@ export default function Input({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label ? <Text style={styles.label}>{label}</Text> : null}
       
       <View style={[
         styles.inputWrapper, 
@@ -57,7 +57,7 @@ export default function Input({
           {...props}
         />
         
-        {secureTextEntry && (
+        {secureTextEntry ? (
           <TouchableOpacity 
             onPress={() => setIsPasswordVisible(!isPasswordVisible)} 
             style={styles.iconContainer}
@@ -69,10 +69,10 @@ export default function Input({
               <Eye size={20} color={Colors.secondaryText} />
             )}
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
       
-      {error && <Text style={styles.errorText}>{error}</Text>}
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>
   );
 }

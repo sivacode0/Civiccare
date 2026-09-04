@@ -106,13 +106,17 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
   );
 }
 
+import { AdminAlertProvider } from '../context/AdminAlertContext';
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
         <LanguageProvider>
           <AuthProvider>
-            <MainLayout />
+            <AdminAlertProvider>
+              <MainLayout />
+            </AdminAlertProvider>
           </AuthProvider>
         </LanguageProvider>
       </ThemeProvider>

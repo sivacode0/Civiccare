@@ -39,3 +39,17 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Python & virtualenv
+__pycache__/
+*.pyc
+
+# SQLite databases
+*.db
+
+# Environment & logs
+.env
+*.log
+test_results.txt
+.artifacts/
+

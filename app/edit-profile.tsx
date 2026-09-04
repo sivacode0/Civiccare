@@ -224,11 +224,7 @@ export default function EditProfile() {
 
       // Navigate back after short delay
       setTimeout(() => {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.push('/(tabs)/profile');
-        }
+        router.push('/(tabs)/profile');
       }, 1200);
     } catch (err) {
       setError(handleApiError(err));
@@ -249,13 +245,7 @@ export default function EditProfile() {
         {/* Header Bar */}
         <View style={styles.headerBar}>
           <TouchableOpacity
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.push('/(tabs)/profile');
-              }
-            }}
+            onPress={() => router.push('/(tabs)/profile')}
             style={styles.backBtn}
             activeOpacity={0.7}
           >
