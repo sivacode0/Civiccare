@@ -1,4 +1,16 @@
-export type NotificationType = 'complaint_submitted' | 'emergency_created' | 'status_pending' | 'status_in_progress' | 'status_resolved' | 'status_rejected' | 'status_update' | 'broadcast' | 'achievement' | 'assignment';
+export type NotificationType = 
+  | 'complaint_submitted' 
+  | 'emergency_created' 
+  | 'emergency_submitted'
+  | 'critical_alert'
+  | 'status_pending' 
+  | 'status_in_progress' 
+  | 'status_resolved' 
+  | 'status_rejected' 
+  | 'status_update' 
+  | 'broadcast' 
+  | 'achievement' 
+  | 'assignment';
 
 export interface Notification {
   id: string;

@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CivicPalette, CivicDarkPalette } from '../constants/theme';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark';
 
-interface ThemeColors {
+export interface ThemeColors {
   background: string;
   surface: string;
   text: string;
@@ -18,38 +19,18 @@ interface ThemeColors {
   warning: string;
   error: string;
   card: string;
+  charcoal: string;
+  navy: string;
+  mutedBlue: string;
+  secondaryBlue: string;
 }
 
-const lightColors: ThemeColors = {
-  background: '#F8FAFC',
-  surface: '#FFFFFF',
-  text: '#0F172A',
-  secondaryText: '#475569',
-  primary: '#0F766E', // Teal 700
-  primaryLight: '#14B8A6', // Teal 500
-  secondary: '#0F172A',
-  secondaryCard: '#F1F5F9',
-  border: '#E2E8F0',
-  success: '#10B981', // Emerald 500
-  warning: '#F59E0B', // Amber 500
-  error: '#EF4444', // Red 500
-  card: '#FFFFFF',
+export const lightColors: ThemeColors = {
+  ...CivicPalette,
 };
 
-const darkColors: ThemeColors = {
-  background: '#0B1120',
-  surface: '#1E293B',
-  text: '#F8FAFC',
-  secondaryText: '#94A3B8',
-  primary: '#14B8A6', // Teal 500
-  primaryLight: '#2DD4BF', // Teal 400
-  secondary: '#38BDF8', // Light Blue 400
-  secondaryCard: '#1E293B',
-  border: 'rgba(255, 255, 255, 0.1)',
-  success: '#10B981',
-  warning: '#F59E0B',
-  error: '#F87171',
-  card: '#1E293B',
+export const darkColors: ThemeColors = {
+  ...CivicDarkPalette,
 };
 
 interface ThemeContextType {
@@ -63,7 +44,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useColorScheme();
-  const [theme, setTheme] = useState<Theme>('dark'); // Defaulting to Dark Mode per request
+  const [theme, setTheme] = useState<Theme>('light'); // Default to light mode for crisp Off-White + Charcoal
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
@@ -72,11 +53,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         const storedTheme = await AsyncStorage.getItem('civiccare_theme');
         if (storedTheme === 'light' || storedTheme === 'dark') {
           setTheme(storedTheme);
-        } else if (systemColorScheme) {
+        } else if (systemColorScheme === 'light' || systemColorScheme === 'dark') {
           setTheme(systemColorScheme);
         }
       } catch (e) {
-        // Fallback to dark
+        // Fallback to light
       } finally {
         setIsLoaded(true);
       }

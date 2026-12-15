@@ -15,15 +15,17 @@ import { useTheme } from '../../context/ThemeContext';
 import ScreenContainer from '../../components/ScreenContainer';
 import EmptyState from '../../components/EmptyState';
 import ErrorMessage from '../../components/ErrorMessage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { notificationService } from '../../services/notificationService';
 import { Notification } from '../../types/notification';
 import { handleApiError } from '../../services/api';
-import { Bell, ShieldAlert, Award, Volume2, Circle } from 'lucide-react-native';
+import { Bell, ShieldAlert, Award, Volume2, Circle, ArrowLeft } from 'lucide-react-native';
+import { WebNotificationsView } from '../../components/web/WebAccountViews';
 
 export default function Notifications() {
   const { colors: Colors } = useTheme();
   const { t } = useLanguage();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isMobileApp = Platform.OS !== 'web';
@@ -75,6 +77,10 @@ export default function Notifications() {
 
   const getNotificationIcon = (type: string) => {
     switch (type) {
+      case 'critical_alert':
+      case 'emergency_created':
+      case 'emergency_submitted':
+        return <ShieldAlert size={20} color={Colors.error} />;
       case 'status_update':
         return <ShieldAlert size={20} color={Colors.primaryLight} />;
       case 'achievement':
@@ -100,10 +106,40 @@ export default function Notifications() {
     }
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebNotificationsView
+        notifications={notifications}
+        loading={loading}
+        error={error}
+        onRefresh={() => fetchNotifications(true)}
+        onMarkAsRead={handleMarkAsRead}
+        Colors={Colors}
+        t={t}
+      />
+    );
+  }
+
   return (
     <ScreenContainer scrollable={false} noBottomInset={false}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>{t('Notifications')}</Text>
+        <View style={styles.headerTopRow}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)');
+              }
+            }}
+            accessibilityLabel="Go back"
+            activeOpacity={0.7}
+          >
+            <ArrowLeft size={22} color={Colors.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>{t('Notifications')}</Text>
+        </View>
         <Text style={styles.headerSubtitle}>Stay updated with department allocations and progress reports.</Text>
       </View>
 
@@ -121,31 +157,52 @@ export default function Notifications() {
         <FlatList
           data={notifications}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity 
-              style={[styles.notificationCard, !item.read && styles.unreadCard]}
-              onPress={() => handleMarkAsRead(item.id)}
-              activeOpacity={0.8}
-            >
-              <View style={styles.cardHeader}>
-                <View style={styles.iconContainer}>
-                  {getNotificationIcon(item.type)}
-                </View>
-                
-                <View style={styles.bodyContainer}>
-                  <Text style={[styles.cardTitle, !item.read && styles.unreadText]}>{item.title}</Text>
-                  <Text style={styles.cardBody}>{item.body}</Text>
-                  <Text style={styles.cardTime}>{formatTime(item.createdAt)}</Text>
-                </View>
+          renderItem={({ item }) => {
+            const isEmergency = item.type === 'critical_alert' || 
+              item.type === 'emergency_created' || 
+              item.type === 'emergency_submitted' || 
+              item.title?.includes('CRITICAL') || 
+              item.title?.includes('🚨');
 
-                {!item.read && (
-                  <View style={styles.unreadIndicator}>
-                    <Circle size={10} color={Colors.primaryLight} fill={Colors.primaryLight} />
+            return (
+              <TouchableOpacity 
+                style={[
+                  styles.notificationCard, 
+                  !item.read && styles.unreadCard,
+                  isEmergency && {
+                    borderColor: Colors.error,
+                    borderWidth: 1.5,
+                    backgroundColor: 'rgba(181, 71, 71, 0.08)',
+                  }
+                ]}
+                onPress={() => handleMarkAsRead(item.id)}
+                activeOpacity={0.8}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={[styles.iconContainer, isEmergency && { backgroundColor: 'rgba(181, 71, 71, 0.15)' }]}>
+                    {getNotificationIcon(item.type)}
                   </View>
-                )}
-              </View>
-            </TouchableOpacity>
-          )}
+                  
+                  <View style={styles.bodyContainer}>
+                    {isEmergency && (
+                      <View style={{ alignSelf: 'flex-start', backgroundColor: Colors.error, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginBottom: 4 }}>
+                        <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>🚨 EMERGENCY ALERT</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.cardTitle, !item.read && styles.unreadText, isEmergency && { color: Colors.error }]}>{item.title}</Text>
+                    <Text style={styles.cardBody}>{item.body}</Text>
+                    <Text style={styles.cardTime}>{formatTime(item.createdAt)}</Text>
+                  </View>
+
+                  {!item.read && (
+                    <View style={styles.unreadIndicator}>
+                      <Circle size={10} color={isEmergency ? Colors.error : Colors.primaryLight} fill={isEmergency ? Colors.error : Colors.primaryLight} />
+                    </View>
+                  )}
+                </View>
+              </TouchableOpacity>
+            );
+          }}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryLight} />
@@ -172,11 +229,26 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
     paddingTop: isDesktop ? 16 : isMobile ? 12 : 16,
     paddingBottom: isDesktop ? 16 : isMobile ? 12 : 16,
   },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: isDesktop ? 8 : isMobile ? 4 : 8,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   headerTitle: {
     fontSize: isDesktop ? 28 : isMobile ? 24 : 26,
     fontWeight: '900',
     color: Colors.text,
-    marginBottom: isDesktop ? 8 : isMobile ? 4 : 8,
   },
   headerSubtitle: {
     fontSize: isDesktop ? 14 : isMobile ? 13 : 14,

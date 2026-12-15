@@ -6,6 +6,7 @@ import { useTheme } from '../../context/ThemeContext';
 import Avatar from '../../components/Avatar';
 import ScreenContainer from '../../components/ScreenContainer';
 import ConfirmDialog from '../../components/ConfirmDialog';
+import { WebProfileView } from '../../components/web/WebAccountViews';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { complaintService } from '../../services/complaintService';
 import { api, handleApiError } from '../../services/api';
@@ -246,10 +247,19 @@ export default function Profile() {
     router.replace('/login');
   };
 
-  if (isDesktopWeb) {
+  if (Platform.OS === 'web') {
     return (
       <>
-        <WebProfile user={user} stats={stats} loadingStats={loadingStats} setLogoutVisible={setLogoutVisible} Colors={Colors} t={t} router={router} imageCacheKey={imageCacheKey} />
+        <WebProfileView
+          user={user}
+          stats={stats}
+          loadingStats={loadingStats}
+          setLogoutVisible={setLogoutVisible}
+          Colors={Colors}
+          t={t}
+          router={router}
+          imageCacheKey={imageCacheKey}
+        />
         <ConfirmDialog visible={logoutVisible} title="Sign Out" message="Are you sure you want to sign out?" confirmText="Sign Out" cancelText="Cancel" isDestructive onConfirm={handleLogout} onCancel={() => setLogoutVisible(false)} />
       </>
     );

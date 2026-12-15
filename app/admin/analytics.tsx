@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, RefreshCw, AlertOctagon, TrendingUp, Download, PieChart, BarChart2 } from 'lucide-react-native';
+import { ArrowLeft, RefreshCw, AlertOctagon, Download, BarChart2 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { adminService, AdminAnalytics } from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';
+import { Radius, Shadows, Typography } from '../../constants/theme';
+import WebAdminShell from '../../components/web/admin/WebAdminShell';
+import WebAdminAnalyticsView from '../../components/web/admin/WebAdminAnalyticsView';
 
 export default function AdminAnalyticsDashboard() {
   const { colors: Colors } = useTheme();
   const { t } = useLanguage();
   const router = useRouter();
-  const { token, user } = useAuth();
-  const styles = React.useMemo(() => getStyles(Colors), [Colors]);
+  const { token } = useAuth();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 768;
+  const styles = React.useMemo(() => getStyles(Colors, isDesktop), [Colors, isDesktop]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,7 +106,7 @@ export default function AdminAnalyticsDashboard() {
     <View style={styles.kpiCard}>
       <Text style={styles.kpiTitle}>{title}</Text>
       <Text style={[styles.kpiValue, color ? { color } : null]}>{value}</Text>
-      {subtitle && <Text style={styles.kpiSubtitle}>{subtitle}</Text>}
+      {subtitle ? <Text style={styles.kpiSubtitle}>{subtitle}</Text> : null}
     </View>
   );
 
@@ -144,6 +149,23 @@ export default function AdminAnalyticsDashboard() {
     );
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminAnalyticsView
+          loading={loading}
+          error={error}
+          data={data}
+          dateRange={dateRange}
+          setDateRange={setDateRange}
+          onRefresh={onRefresh}
+          onExport={handleExport}
+          Colors={Colors}
+        />
+      </WebAdminShell>
+    );
+  }
+
   if (loading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
@@ -161,7 +183,7 @@ export default function AdminAnalyticsDashboard() {
         <TouchableOpacity style={styles.retryBtn} onPress={() => fetchAnalytics()}>
           <Text style={styles.retryBtnText}>Retry</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.retryBtn, {backgroundColor: 'transparent', marginTop: 10}]} onPress={() => router.back()}>
+        <TouchableOpacity style={[styles.retryBtn, {backgroundColor: 'transparent', marginTop: 10}]} onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/dashboard'))}>
           <Text style={[styles.retryBtnText, {color: Colors.primaryLight}]}>Go Back</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -171,7 +193,7 @@ export default function AdminAnalyticsDashboard() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/dashboard'))} style={styles.backBtn}>
           <ArrowLeft size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Analytics Center</Text>
@@ -186,17 +208,20 @@ export default function AdminAnalyticsDashboard() {
       </View>
 
       <View style={styles.filtersRow}>
-        {(['7', '30', '90', 'year', 'all'] as const).map(range => (
-          <TouchableOpacity 
-            key={range} 
-            style={[styles.filterChip, dateRange === range && styles.filterChipActive]}
-            onPress={() => setDateRange(range)}
-          >
-            <Text style={[styles.filterText, dateRange === range && styles.filterTextActive]}>
-              {range === 'all' ? 'All Time' : range === 'year' ? 'This Year' : `Last ${range} Days`}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtersScrollContent}>
+          {(['7', '30', '90', 'year', 'all'] as const).map(range => (
+            <TouchableOpacity 
+              key={range} 
+              style={[styles.filterChip, dateRange === range && styles.filterChipActive]}
+              onPress={() => setDateRange(range)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.filterText, dateRange === range && styles.filterTextActive]}>
+                {range === 'all' ? 'All Time' : range === 'year' ? 'This Year' : `Last ${range} Days`}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -217,20 +242,20 @@ export default function AdminAnalyticsDashboard() {
         </View>
 
         {/* Charts Section */}
-        <View style={Platform.OS === 'web' ? styles.chartsRowWeb : styles.chartsRowMobile}>
-          <View style={Platform.OS === 'web' ? styles.chartHalf : styles.chartFull}>
+        <View style={styles.chartsRowMobile}>
+          <View style={styles.chartFull}>
             {renderBarChart('Complaints by Category', data.complaints_by_category, 6)}
           </View>
-          <View style={Platform.OS === 'web' ? styles.chartHalf : styles.chartFull}>
+          <View style={styles.chartFull}>
             {renderBarChart('Top Hotspots (Location)', data.complaints_by_location, 6)}
           </View>
         </View>
 
-        <View style={Platform.OS === 'web' ? styles.chartsRowWeb : styles.chartsRowMobile}>
-          <View style={Platform.OS === 'web' ? styles.chartHalf : styles.chartFull}>
+        <View style={styles.chartsRowMobile}>
+          <View style={styles.chartFull}>
             {renderBarChart('Complaints by Status', data.complaints_by_status, 5)}
           </View>
-          <View style={Platform.OS === 'web' ? styles.chartHalf : styles.chartFull}>
+          <View style={styles.chartFull}>
             {renderBarChart('Complaints by Priority', data.complaints_by_priority, 4)}
           </View>
         </View>
@@ -244,61 +269,74 @@ export default function AdminAnalyticsDashboard() {
   );
 }
 
-const getStyles = (Colors: any) => StyleSheet.create({
+const getStyles = (Colors: any, isDesktop: boolean) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
-  loadingText: { marginTop: 12, color: Colors.secondaryText, fontSize: 16 },
-  errorText: { marginTop: 12, color: Colors.error, fontSize: 16, textAlign: 'center', marginHorizontal: 20 },
-  retryBtn: { marginTop: 20, backgroundColor: Colors.primaryLight, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 },
-  retryBtnText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  loadingText: { marginTop: 12, color: Colors.secondaryText, fontSize: 15, fontFamily: isDesktop ? undefined : Typography.medium },
+  errorText: { marginTop: 12, color: Colors.error, fontSize: 15, textAlign: 'center', marginHorizontal: 20, fontFamily: isDesktop ? undefined : Typography.medium },
+  retryBtn: { marginTop: 20, backgroundColor: Colors.primary, paddingHorizontal: 24, paddingVertical: 12, borderRadius: Radius.md },
+  retryBtnText: { color: '#fff', fontSize: 15, fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.semiBold },
   
-  header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  backBtn: { padding: 8, marginRight: 8 },
-  headerTitle: { flex: 1, fontSize: 20, fontWeight: 'bold', color: Colors.text },
-  headerActions: { flexDirection: 'row' },
-  iconBtn: { padding: 8, marginLeft: 8, backgroundColor: Colors.primaryLight + '10', borderRadius: 8 },
-  
-  filtersRow: { flexDirection: 'row', padding: 12, backgroundColor: Colors.card, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  filterChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.background, marginRight: 8, borderWidth: 1, borderColor: Colors.border },
-  filterChipActive: { backgroundColor: Colors.primaryLight, borderColor: Colors.primaryLight },
-  filterText: { color: Colors.secondaryText, fontSize: 14, fontWeight: '500' },
-  filterTextActive: { color: '#fff', fontWeight: 'bold' },
-  
-  scrollContent: { padding: 16 },
-  
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 16 },
-  kpiCard: { 
-    width: Platform.OS === 'web' ? '23%' : '48%', 
-    backgroundColor: Colors.card, 
-    padding: 16, 
-    borderRadius: 12, 
-    marginBottom: 16,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: isDesktop ? 'transparent' : Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
-  kpiTitle: { fontSize: 13, color: Colors.secondaryText, fontWeight: '600', marginBottom: 8 },
-  kpiValue: { fontSize: 24, fontWeight: 'bold', color: Colors.text, marginBottom: 4 },
-  kpiSubtitle: { fontSize: 11, color: Colors.secondaryText },
+  backBtn: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', marginRight: 6, borderRadius: Radius.md },
+  headerTitle: { flex: 1, fontSize: isDesktop ? 20 : 19, fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.bold, color: Colors.text },
+  headerActions: { flexDirection: 'row', gap: 8 },
+  iconBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(29, 78, 216, 0.08)', borderRadius: Radius.md },
+  
+  filtersRow: { backgroundColor: Colors.card, borderBottomWidth: 1, borderBottomColor: Colors.border, paddingVertical: 10 },
+  filtersScrollContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 36, justifyContent: 'center', borderRadius: Radius.pill, backgroundColor: Colors.background, borderWidth: 1, borderColor: Colors.border },
+  filterChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  filterText: { color: Colors.secondaryText, fontSize: 13, fontWeight: '500', fontFamily: isDesktop ? undefined : Typography.medium },
+  filterTextActive: { color: '#fff', fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.semiBold },
+  
+  scrollContent: { padding: 16, paddingBottom: 32 },
+  
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 4 },
+  kpiCard: { 
+    width: Platform.OS === 'web' ? '23%' : '48.4%', 
+    backgroundColor: Colors.card, 
+    padding: 15, 
+    borderRadius: Radius.card, 
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 12,
+    ...Shadows.card,
+  },
+  kpiTitle: { fontSize: 12, color: Colors.secondaryText, fontWeight: '600', fontFamily: isDesktop ? undefined : Typography.semiBold, marginBottom: 6 },
+  kpiValue: { fontSize: 22, fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.bold, color: Colors.text, marginBottom: 4 },
+  kpiSubtitle: { fontSize: 11, color: Colors.secondaryText, fontFamily: isDesktop ? undefined : Typography.regular },
   
   chartsRowWeb: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
   chartsRowMobile: { flexDirection: 'column', marginBottom: 0 },
   chartHalf: { width: '48%' },
-  chartFull: { width: '100%', marginBottom: 16 },
+  chartFull: { width: '100%', marginBottom: 14 },
   
   chartCard: { 
     backgroundColor: Colors.card, 
-    borderRadius: 12, 
+    borderRadius: Radius.card, 
+    borderWidth: 1,
+    borderColor: Colors.border,
     padding: 16,
-    shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 
+    ...Shadows.card,
   },
-  chartHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  chartTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.text, marginLeft: 8 },
+  chartHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  chartTitle: { fontSize: 16, fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.bold, color: Colors.text, marginLeft: 8 },
   emptyText: { color: Colors.secondaryText, fontStyle: 'italic', paddingVertical: 20, textAlign: 'center' },
   
-  chartBody: { marginTop: 8 },
-  barRow: { marginBottom: 16 },
-  barLabelContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  barLabel: { fontSize: 13, color: Colors.text, flex: 1, paddingRight: 8 },
-  barValue: { fontSize: 13, fontWeight: 'bold', color: Colors.text },
+  chartBody: { marginTop: 6 },
+  barRow: { marginBottom: 14 },
+  barLabelContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
+  barLabel: { fontSize: 13, fontFamily: isDesktop ? undefined : Typography.medium, color: Colors.text, flex: 1, paddingRight: 8 },
+  barValue: { fontSize: 13, fontWeight: '700', fontFamily: isDesktop ? undefined : Typography.bold, color: Colors.text },
   barTrack: { height: 8, backgroundColor: Colors.background, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 4 },
 });

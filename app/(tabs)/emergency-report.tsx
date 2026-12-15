@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Image, Modal, ActivityIndicator, useWindowDimensions, KeyboardAvoidingView, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ScreenContainer from '../../components/ScreenContainer';
@@ -16,6 +16,7 @@ import { complaintService } from '../../services/complaintService';
 import { handleApiError } from '../../services/api';
 import { MotiView } from 'moti';
 import { Camera, Image as ImageIcon, ChevronDown, Check, MapPin, RotateCcw, Trash2 } from 'lucide-react-native';
+import { WebEmergencyReportView } from '../../components/web/WebSupportingViews';
 
 // Define emergency specific categories (example list)
 const EMERGENCY_CATEGORIES = [
@@ -54,6 +55,9 @@ export default function EmergencyReport() {
   const [categoryModalVisible, setCategoryModalVisible] = useState<boolean>(false);
   const [confirmModalVisible, setConfirmModalVisible] = useState<boolean>(false);
   const [locationLoading, setLocationLoading] = useState<boolean>(false);
+  const submittingRef = useRef<boolean>(false);
+  const draftKeyRef = useRef<string | null>(null);
+  const draftFingerprintRef = useRef<string>('');
 
   // ---------------------------------------------------------------------
   // Location handling – mirrors the implementation in report.tsx
@@ -152,15 +156,23 @@ export default function EmergencyReport() {
   };
 
   const handleSubmit = async () => {
-    if (loading) return; // prevent double submission
+    if (loading || submittingRef.current) return; // synchronous guard against rapid double-tap
     setError('');
     if (!validate()) return;
     if (!user) {
       setError('You must be logged in to submit an emergency report.');
       return;
     }
+
+    submittingRef.current = true;
     setLoading(true);
     try {
+      const fingerprint = JSON.stringify([user.id, category, description.trim(), location.trim(), imageUri || '']);
+      if (!draftKeyRef.current || draftFingerprintRef.current !== fingerprint) {
+        draftKeyRef.current = `emg-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+        draftFingerprintRef.current = fingerprint;
+      }
+
       // Upload photo if present – reuse upload method from service
       let finalImageUri = imageUri;
       if (imageUri) {
@@ -168,7 +180,6 @@ export default function EmergencyReport() {
           finalImageUri = await complaintService.uploadComplaintImage(imageUri);
         } catch (uploadErr: any) {
           setError(`Image upload failed: ${uploadErr.message}`);
-          setLoading(false);
           return;
         }
       }
@@ -185,20 +196,34 @@ export default function EmergencyReport() {
         anonymous: false,
         imageUri: finalImageUri || undefined,
         userId: user.id,
+        idempotency_key: draftKeyRef.current,
       });
-      // Backend returns a generated complaint number (e.g., EC-12345)
-      // Extend the Complaint type with an optional `complaint_number` field.
-      // Cast to any to avoid TS mismatch here.
+      draftKeyRef.current = null;
+      draftFingerprintRef.current = '';
       setSuccessNumber((response as any).complaint_number);
 
     } catch (err) {
       setError(handleApiError(err));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
+  const handleResetForNewEmergency = () => {
+    draftKeyRef.current = null;
+    draftFingerprintRef.current = '';
+    setDescription('');
+    setLocation('');
+    setLatitude(undefined);
+    setLongitude(undefined);
+    setImageUri(null);
+    setError('');
+    setSuccessNumber('');
+  };
+
   const handlePressSubmit = () => {
+    if (loading || submittingRef.current) return;
     setError('');
     if (!validate()) return;
     setConfirmModalVisible(true);
@@ -207,6 +232,39 @@ export default function EmergencyReport() {
   // ---------------------------------------------------------------------
   // Render UI
   // ---------------------------------------------------------------------
+  if (Platform.OS === 'web') {
+    return (
+      <WebEmergencyReportView
+        Colors={Colors}
+        router={router}
+        categories={EMERGENCY_CATEGORIES}
+        category={category}
+        setCategory={setCategory}
+        description={description}
+        setDescription={setDescription}
+        location={location}
+        setLocation={setLocation}
+        latitude={latitude}
+        longitude={longitude}
+        locationLoading={locationLoading}
+        handleGetCurrentLocation={handleGetCurrentLocation}
+        imageUri={imageUri}
+        setImageUri={setImageUri}
+        pickImageFromGallery={pickImageFromGallery}
+        loading={loading}
+        error={error}
+        successNumber={successNumber}
+        handleResetForNewEmergency={handleResetForNewEmergency}
+        handlePressSubmit={handlePressSubmit}
+        categoryModalVisible={categoryModalVisible}
+        setCategoryModalVisible={setCategoryModalVisible}
+        confirmModalVisible={confirmModalVisible}
+        setConfirmModalVisible={setConfirmModalVisible}
+        handleConfirmedSubmit={handleSubmit}
+      />
+    );
+  }
+
   if (successNumber) {
     return (
       <ScreenContainer>
@@ -214,7 +272,8 @@ export default function EmergencyReport() {
           <Text style={styles.successTitle}>🚨 Emergency Report Submitted</Text>
           <Text style={styles.successMessage}>Your emergency report has been transmitted to city services. Reference Number:</Text>
           <Text style={styles.complaintNumber}>{successNumber}</Text>
-          <Button title="View History" onPress={() => router.replace('/history')} style={styles.successBtn} />
+          <Button title="Report Another Emergency" onPress={handleResetForNewEmergency} style={styles.successBtn} />
+          <Button title="View History" onPress={() => router.replace('/history')} variant="secondary" style={styles.successBtn} />
           <Button title="Back to Home" onPress={() => router.replace('/')} variant="secondary" style={styles.successBtn} />
         </View>
       </ScreenContainer>
@@ -357,6 +416,7 @@ export default function EmergencyReport() {
                     <TouchableOpacity 
                       style={[styles.modalActionBtn, styles.modalSubmitBtn]} 
                       onPress={() => {
+                        if (loading || submittingRef.current) return;
                         setConfirmModalVisible(false);
                         handleSubmit();
                       }}

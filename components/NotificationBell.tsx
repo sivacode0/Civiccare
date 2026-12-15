@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   TouchableOpacity,
   View,
@@ -30,7 +30,7 @@ export default function NotificationBell() {
     }
   }, [token]);
 
-  // Refresh every time the screen gains focus
+  // Refresh every time the screen gains focus (covers initial mount + focus changes without duplicate calls)
   useFocusEffect(
     useCallback(() => {
       fetchUnread();
@@ -39,13 +39,8 @@ export default function NotificationBell() {
     }, [fetchUnread])
   );
 
-  // Also trigger a fresh count whenever the component mounts
-  useEffect(() => {
-    fetchUnread();
-  }, [fetchUnread]);
-
   const handlePress = () => {
-    router.push('/notifications' as any);
+    router.push('/(tabs)/notifications' as any);
   };
 
   const badgeCount = Math.min(unreadCount, 99); // cap badge at 99
@@ -95,7 +90,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#EF4444',
+    backgroundColor: '#B54747',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,

@@ -1,11 +1,15 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Image, Platform } from 'react-native';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { adminService, AdminUserDetails } from '../../../services/adminService';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, User as UserIcon, Calendar, Phone, Mail, MapPin, CheckCircle, XCircle, FileText, Activity } from 'lucide-react-native';
+import StatusBadge from '../../../components/StatusBadge';
+import { Radius, Shadows, Typography } from '../../../constants/theme';
+import WebAdminShell from '../../../components/web/admin/WebAdminShell';
+import { WebAdminUserDetailsView } from '../../../components/web/admin/WebAdminPeopleViews';
 
 export default function AdminUserDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -84,6 +88,22 @@ export default function AdminUserDetailsScreen() {
     }
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminUserDetailsView
+          user={user}
+          loading={loading}
+          error={error}
+          onRetry={fetchUser}
+          onToggleStatus={toggleStatus}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
+
   if (loading) {
     return (
       <SafeAreaView style={styles.centerContainer}>
@@ -99,7 +119,7 @@ export default function AdminUserDetailsScreen() {
         <TouchableOpacity style={styles.retryBtn} onPress={fetchUser}>
           <Text style={styles.retryText}>Retry</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.retryBtn, {backgroundColor: Colors.secondaryCard, marginTop: 12}]} onPress={() => router.back()}>
+        <TouchableOpacity style={[styles.retryBtn, {backgroundColor: Colors.secondaryCard, marginTop: 12}]} onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/users'))}>
           <Text style={[styles.retryText, {color: Colors.text}]}>Go Back</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -110,7 +130,7 @@ export default function AdminUserDetailsScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/users'))} style={styles.backBtn}>
           <ArrowLeft size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>User Details</Text>
@@ -190,9 +210,7 @@ export default function AdminUserDetailsScreen() {
             >
               <View style={styles.complaintTop}>
                 <Text style={styles.complaintNum}>{c.complaint_number}</Text>
-                <View style={[styles.statusBadge, { backgroundColor: getStatusColor(c.status) + '15' }]}>
-                  <Text style={[styles.statusText, { color: getStatusColor(c.status) }]}>{c.status.replace('_', ' ')}</Text>
-                </View>
+                <StatusBadge status={c.status} />
               </View>
               <Text style={styles.complaintTitle}>{c.title}</Text>
               <View style={styles.complaintBottom}>
@@ -213,36 +231,36 @@ const getStyles = (Colors: any) => StyleSheet.create({
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: Colors.background },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, height: 60, borderBottomWidth: 1, borderBottomColor: Colors.border,
+    paddingHorizontal: 16, height: 60, backgroundColor: Colors.surface, borderBottomWidth: 1, borderBottomColor: Colors.border,
   },
-  backBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: Colors.text },
-  scrollContent: { padding: 20, gap: 16, paddingBottom: 40 },
+  backBtn: { width: 42, height: 42, borderRadius: Radius.md, justifyContent: 'center', alignItems: 'center' },
+  headerTitle: { fontFamily: Typography.bold, fontSize: 19, color: Colors.text },
+  scrollContent: { padding: 16, gap: 14, paddingBottom: 36 },
   profileCard: {
-    backgroundColor: Colors.card, borderRadius: 20, borderWidth: 1, borderColor: Colors.border,
-    padding: 20, gap: 20
+    backgroundColor: Colors.card, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border,
+    padding: 18, gap: 16, ...Shadows.card,
   },
-  profileTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  profileTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatarWrapper: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.secondaryCard,
+    width: 60, height: 60, borderRadius: 30, backgroundColor: Colors.background,
     justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.border
   },
   profileTitles: { flex: 1 },
-  userName: { fontSize: 20, fontWeight: '800', color: Colors.text, marginBottom: 4 },
-  userRole: { fontSize: 13, color: Colors.primaryLight, fontWeight: '700', textTransform: 'uppercase' },
-  infoGrid: { gap: 12 },
+  userName: { fontFamily: Typography.bold, fontSize: 19, color: Colors.text, marginBottom: 4 },
+  userRole: { fontFamily: Typography.semiBold, fontSize: 12, color: Colors.primary, textTransform: 'uppercase' },
+  infoGrid: { gap: 10 },
   infoItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  infoText: { fontSize: 14, color: Colors.text, fontWeight: '500', flex: 1 },
-  actionBtn: { paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
-  actionBtnText: { fontSize: 14, fontWeight: '700' },
-  sectionTitle: { fontSize: 18, fontWeight: '800', color: Colors.text, marginTop: 8 },
+  infoText: { fontFamily: Typography.regular, fontSize: 14, color: Colors.text, flex: 1 },
+  actionBtn: { paddingVertical: 13, minHeight: 44, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  actionBtnText: { fontFamily: Typography.semiBold, fontSize: 14 },
+  sectionTitle: { fontFamily: Typography.bold, fontSize: 16, color: Colors.text, marginTop: 6 },
   emptyCard: {
-    padding: 32, backgroundColor: Colors.card, borderRadius: 16, borderWidth: 1,
-    borderColor: Colors.border, alignItems: 'center', gap: 12
+    padding: 28, backgroundColor: Colors.card, borderRadius: Radius.card, borderWidth: 1,
+    borderColor: Colors.border, alignItems: 'center', gap: 10, ...Shadows.card,
   },
-  emptyText: { fontSize: 14, color: Colors.secondaryText, textAlign: 'center' },
+  emptyText: { fontFamily: Typography.regular, fontSize: 14, color: Colors.secondaryText, textAlign: 'center' },
   complaintCard: {
-    backgroundColor: Colors.card, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, padding: 16
+    backgroundColor: Colors.card, borderRadius: Radius.card, borderWidth: 1, borderColor: Colors.border, padding: 16, ...Shadows.card,
   },
   complaintTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   complaintNum: { fontSize: 13, fontWeight: '700', color: Colors.secondaryText },

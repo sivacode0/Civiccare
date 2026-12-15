@@ -7,7 +7,7 @@ import { Config } from '../constants/config';
 // Create Axios Instance
 export const api = axios.create({
   baseURL: Config.API_URL,
-  timeout: 10000, // 10s timeout
+  timeout: 15000, // 15s timeout accommodates Cloudflare quick tunnel round-trips
   headers: {
     'Content-Type': 'application/json',
   },

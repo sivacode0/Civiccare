@@ -7,7 +7,9 @@ import {
   TouchableOpacity, 
   ActivityIndicator, 
   RefreshControl,
-  Image
+  Image,
+  Platform,
+  useWindowDimensions
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { 
@@ -22,18 +24,26 @@ import {
   AlertTriangle, 
   AlertOctagon, 
   ShieldAlert,
-  Building
+  Building,
+  TrendingUp
 } from 'lucide-react-native';
 import { useTheme } from '../../../context/ThemeContext';
 import { adminService, AdminUserDetails } from '../../../services/adminService';
 import Avatar from '../../../components/Avatar';
 import AdminLayout from '../../../components/AdminLayout';
+import StatusBadge from '../../../components/StatusBadge';
 import { resolveImageUrl } from '../../../utils/image';
+import { formatReadableLocation } from '../../../utils/complaintPresentation';
+import { Radius, Shadows, Typography } from '../../../constants/theme';
+import WebAdminShell from '../../../components/web/admin/WebAdminShell';
+import { WebAdminCitizenDetailView } from '../../../components/web/admin/WebAdminPeopleViews';
 
 export default function AdminCitizenDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors: Colors } = useTheme();
-  const styles = React.useMemo(() => getStyles(Colors), [Colors]);
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 768;
+  const styles = React.useMemo(() => getStyles(Colors, isDesktop), [Colors, isDesktop]);
   const router = useRouter();
 
   // States
@@ -117,6 +127,22 @@ export default function AdminCitizenDetailScreen() {
   const citizenImage = citizen?.profileImage || (citizen as any)?.profile_image;
   const citizenActive = citizen?.isActive ?? (citizen as any)?.is_active ?? true;
   const citizenJoined = citizen?.createdAt || (citizen as any)?.created_at;
+
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminCitizenDetailView
+          citizen={citizen}
+          complaints={complaints}
+          loading={loading}
+          error={error}
+          onRetry={() => loadData()}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
 
   return (
     <AdminLayout title="CITIZEN PROFILE">
@@ -225,7 +251,11 @@ export default function AdminCitizenDetailScreen() {
               </View>
 
               <View style={styles.statCard}>
-                <ActivityIndicator size="small" color={Colors.primaryLight} style={{ height: 18 }} />
+                {isDesktop ? (
+                  <ActivityIndicator size="small" color={Colors.primaryLight} style={{ height: 18 }} />
+                ) : (
+                  <TrendingUp size={18} color="#0F766E" />
+                )}
                 <Text style={styles.statVal}>{stats.in_progress_reports}</Text>
                 <Text style={styles.statLabel}>IN PROGRESS</Text>
               </View>
@@ -273,11 +303,7 @@ export default function AdminCitizenDetailScreen() {
                     >
                       <View style={styles.historyCardHeader}>
                         <Text style={styles.complaintNum}>#{item.complaint_number || item.id}</Text>
-                        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
-                          <Text style={[styles.statusBadgeText, { color: getStatusColor(item.status) }]}>
-                            {item.status ? item.status.replace('_', ' ') : 'SUBMITTED'}
-                          </Text>
-                        </View>
+                        <StatusBadge status={item.status} />
                       </View>
 
                       <Text style={styles.historyTitle}>{item.title}</Text>
@@ -315,7 +341,9 @@ export default function AdminCitizenDetailScreen() {
                       <View style={styles.historyFooter}>
                         <View style={styles.locationRow}>
                           <MapPin size={12} color={Colors.secondaryText} />
-                          <Text style={styles.locationText} numberOfLines={1}>{item.address || item.location || 'No location provided'}</Text>
+                          <Text style={styles.locationText} numberOfLines={1}>
+                            {isDesktop ? (item.address || item.location || 'No location provided') : formatReadableLocation(item.address, item.location)}
+                          </Text>
                         </View>
                         <Text style={styles.dateText}>{formatDate(item.created_at || item.createdAt)}</Text>
                       </View>
@@ -331,7 +359,7 @@ export default function AdminCitizenDetailScreen() {
   );
 }
 
-const getStyles = (Colors: any) => StyleSheet.create({
+const getStyles = (Colors: any, isDesktop: boolean) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -339,8 +367,9 @@ const getStyles = (Colors: any) => StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: isDesktop ? 20 : 16,
     paddingVertical: 12,
+    backgroundColor: isDesktop ? 'transparent' : Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
@@ -348,16 +377,18 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: Colors.card,
+    backgroundColor: isDesktop ? Colors.card : Colors.background,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
+    minHeight: 40,
+    borderRadius: Radius.md,
   },
   backBtnText: {
     fontSize: 13,
     fontWeight: '700',
+    fontFamily: isDesktop ? undefined : Typography.semiBold,
     color: Colors.text,
   },
   centerContainer: {
@@ -398,16 +429,18 @@ const getStyles = (Colors: any) => StyleSheet.create({
     fontWeight: '600',
   },
   scrollContent: {
-    padding: 20,
+    padding: isDesktop ? 20 : 16,
+    paddingBottom: 32,
     gap: 16,
   },
   profileCard: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: isDesktop ? 16 : Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 20,
+    padding: isDesktop ? 20 : 16,
     gap: 16,
+    ...(isDesktop ? {} : Shadows.card),
   },
   profileHeader: {
     flexDirection: 'row',
@@ -485,14 +518,15 @@ const getStyles = (Colors: any) => StyleSheet.create({
     gap: 10,
   },
   statCard: {
-    width: '31%',
+    width: isDesktop ? '31%' : '48.4%',
     backgroundColor: Colors.card,
-    borderRadius: 12,
+    borderRadius: Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: 12,
+    padding: isDesktop ? 12 : 14,
     alignItems: 'center',
     gap: 6,
+    ...(isDesktop ? {} : Shadows.card),
   },
   statVal: {
     fontSize: 18,
@@ -524,11 +558,12 @@ const getStyles = (Colors: any) => StyleSheet.create({
   },
   historyCard: {
     backgroundColor: Colors.card,
-    borderRadius: 14,
+    borderRadius: isDesktop ? 14 : Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 10,
+    ...(isDesktop ? {} : Shadows.card),
   },
   historyCardHeader: {
     flexDirection: 'row',

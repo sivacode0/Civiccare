@@ -29,9 +29,19 @@ export interface AssignedOfficer {
 
 export type SLAStatus = 'ON TIME' | 'DUE SOON' | 'OVERDUE';
 
+export interface AnonymousTrackingRecord {
+  id?: string;
+  complaint_number: string;
+  tracking_token: string;
+  title: string;
+  category: string;
+  createdAt: string;
+}
+
 export interface Complaint {
   id: string;
   complaint_number?: string;
+  tracking_token?: string;
   title: string;
   description: string;
   category: string;
@@ -82,6 +92,10 @@ export interface CreateComplaintInput {
   imageUri?: string;
   userId: string;
   priority?: ComplaintPriority;
+  ai_predicted_issue?: string;
+  ai_confidence?: number;
+  ai_model_version?: string;
+  idempotency_key?: string;
 }
 
 export const CIVIC_CATEGORIES = [

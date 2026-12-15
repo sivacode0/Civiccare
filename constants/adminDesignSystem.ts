@@ -1,45 +1,46 @@
 import { StyleSheet } from 'react-native';
 
-// Reference Image Extracted Design Tokens (Dark Theme with Vibrant Orange Accents)
+// Style 8 Admin Design System: Black + Off-White + Muted Blue
 export const AdminDesignTokens = {
   colors: {
-    // Backgrounds & Surfaces (Reference exact match: Dark Charcoal / Black)
-    background: '#121214',      // Deep Charcoal Base
-    surface: '#1E1E22',         // Dark Card Surface
-    surfaceSubtle: '#26262B',   // Dark Accent Card / Row
-    surfaceBorder: '#2E2E34',   // Card Border
+    // Backgrounds & Surfaces
+    background: '#F3F4F6',        // Main Off-White background
+    surface: '#FFFFFF',           // Crisp White card surface
+    surfaceSubtle: '#F9FAFB',     // Subtle table row / card background
+    surfaceBorder: '#E2E6EB',     // Subtle thin border
     
     // Text Hierarchy
-    text: '#FFFFFF',            // Crisp White Headings & Titles
-    textMuted: '#A1A1AA',       // Zinc 400 Light Gray Metadata
-    textInverted: '#121214',    // Dark text for bright orange surfaces
+    text: '#111827',              // Primary Charcoal
+    textMuted: '#4E6B8A',         // Secondary Blue Muted metadata
+    textInverted: '#FFFFFF',      // White text for dark surfaces
     
-    // Primary Brand & Action (Reference exact match: Warm Vibrant Orange #FF5500)
-    primary: '#FF5500',         // Vibrant Orange Primary Accent & CTA
-    primaryHover: '#E04B00',
-    primarySoft: 'rgba(255, 85, 0, 0.15)', // Orange Soft Highlight Background
+    // Primary Brand & Action (Style 8: Muted Blue #3B82F6 & Primary Charcoal #111827)
+    primary: '#111827',           // Primary Charcoal
+    primaryHover: '#1F2A44',      // Secondary Navy
+    primaryAccent: '#3B82F6',     // Muted Blue Accent
+    primarySoft: 'rgba(59, 130, 246, 0.10)', // Muted blue soft highlight
     
-    // Featured Alert Card (Reference exact match: Solid Orange background with Dark button inside)
-    featuredCardBg: '#FF5500',
+    // Featured Alert Card
+    featuredCardBg: '#1F2A44',
     featuredCardText: '#FFFFFF',
-    featuredCardBtnBg: '#121214',
+    featuredCardBtnBg: '#3B82F6',
     featuredCardBtnText: '#FFFFFF',
 
     // Secondary & Utility
-    secondary: '#2A2A30',       // Dark Secondary Button
-    secondaryText: '#E4E4E7',
-    border: '#2A2A30',          // Subtle Border
+    secondary: '#FFFFFF',
+    secondaryText: '#111827',
+    border: '#E2E6EB',            // Thin border
     
-    // Status Colors (Reference locked)
-    success: '#10B981',         // Emerald
-    successSoft: 'rgba(16, 185, 129, 0.15)',
-    warning: '#F59E0B',         // Amber
-    warningSoft: 'rgba(245, 158, 11, 0.15)',
+    // Status Colors (Style 8 restrained palette)
+    success: '#2E7D5B',           // Success
+    successSoft: 'rgba(46, 125, 91, 0.12)',
+    warning: '#D69E36',           // Warning
+    warningSoft: 'rgba(214, 158, 54, 0.12)',
     
-    // Emergency / Critical (Orange-Red Accent)
-    critical: '#FF5500',        // Emergency Orange Accent
-    criticalSoft: 'rgba(255, 85, 0, 0.16)', // Light Orange Tint for Alert Banner
-    criticalBorder: 'rgba(255, 85, 0, 0.4)',
+    // Critical / Emergency
+    critical: '#B54747',          // Error / Critical Red
+    criticalSoft: 'rgba(181, 71, 71, 0.12)',
+    criticalBorder: 'rgba(181, 71, 71, 0.35)',
   },
   
   spacing: {
@@ -51,10 +52,11 @@ export const AdminDesignTokens = {
   },
   
   radius: {
-    sm: 8,
-    md: 14,
-    lg: 20,     // Card corner radius matching reference
-    pill: 9999, // Pill shape buttons matching reference
+    xs: 4,
+    sm: 6,
+    md: 10,     // Modest corner radius per Style 8
+    lg: 14,     // Card corner radius
+    pill: 20,   // Modest pill for status badges only
   },
   
   touchHeight: 44, // Minimum 44px touch target height
@@ -62,39 +64,39 @@ export const AdminDesignTokens = {
 
 export const AdminTypography = StyleSheet.create({
   pageTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: AdminDesignTokens.colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   },
   pageSubtitle: {
     fontSize: 13,
     fontWeight: '500',
     color: AdminDesignTokens.colors.textMuted,
-    marginTop: 4,
+    marginTop: 3,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: AdminDesignTokens.colors.text,
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
   },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: AdminDesignTokens.colors.text,
   },
   numberAccent: {
     fontSize: 26,
-    fontWeight: '900',
-    color: AdminDesignTokens.colors.primary,
+    fontWeight: '800',
+    color: AdminDesignTokens.colors.primaryAccent,
     letterSpacing: -0.5,
   },
   body: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '400',
-    color: '#D4D4D8',
-    lineHeight: 20,
+    color: '#374151',
+    lineHeight: 19,
   },
   caption: {
     fontSize: 12,
@@ -111,8 +113,8 @@ export const AdminButtons = StyleSheet.create({
   primary: {
     height: AdminDesignTokens.touchHeight,
     backgroundColor: AdminDesignTokens.colors.primary,
-    paddingHorizontal: 20,
-    borderRadius: AdminDesignTokens.radius.pill,
+    paddingHorizontal: 18,
+    borderRadius: AdminDesignTokens.radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
@@ -121,30 +123,30 @@ export const AdminButtons = StyleSheet.create({
   primaryText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   secondary: {
     height: AdminDesignTokens.touchHeight,
-    backgroundColor: AdminDesignTokens.colors.secondary,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: AdminDesignTokens.colors.border,
-    paddingHorizontal: 18,
-    borderRadius: AdminDesignTokens.radius.pill,
+    paddingHorizontal: 16,
+    borderRadius: AdminDesignTokens.radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
     gap: 8,
   },
   secondaryText: {
-    color: '#FFFFFF',
+    color: AdminDesignTokens.colors.text,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   danger: {
     height: AdminDesignTokens.touchHeight,
-    backgroundColor: AdminDesignTokens.colors.primary,
-    paddingHorizontal: 18,
-    borderRadius: AdminDesignTokens.radius.pill,
+    backgroundColor: AdminDesignTokens.colors.critical,
+    paddingHorizontal: 16,
+    borderRadius: AdminDesignTokens.radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
@@ -153,20 +155,20 @@ export const AdminButtons = StyleSheet.create({
   dangerText: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   ghost: {
     height: AdminDesignTokens.touchHeight,
-    paddingHorizontal: 14,
-    borderRadius: AdminDesignTokens.radius.pill,
+    paddingHorizontal: 12,
+    borderRadius: AdminDesignTokens.radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
     gap: 6,
   },
   ghostText: {
-    color: AdminDesignTokens.colors.primary,
+    color: AdminDesignTokens.colors.primaryAccent,
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
   },
 });

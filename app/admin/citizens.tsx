@@ -8,6 +8,7 @@ import {
   TextInput, 
   ActivityIndicator, 
   RefreshControl,
+  Platform,
   useWindowDimensions
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -29,6 +30,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { adminService, AdminUser } from '../../services/adminService';
 import Avatar from '../../components/Avatar';
 import AdminLayout from '../../components/AdminLayout';
+import { Radius, Shadows, Typography } from '../../constants/theme';
+import WebAdminShell from '../../components/web/admin/WebAdminShell';
+import { WebAdminCitizensView } from '../../components/web/admin/WebAdminPeopleViews';
 
 export default function AdminCitizensDirectory() {
   const { colors: Colors } = useTheme();
@@ -104,45 +108,70 @@ export default function AdminCitizensDirectory() {
     }
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminCitizensView
+          citizens={citizens}
+          loading={loading}
+          error={error}
+          searchInput={searchInput}
+          setSearchInput={setSearchInput}
+          page={page}
+          setPage={setPage}
+          total={total}
+          totalPages={totalPages}
+          onRefresh={onRefresh}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
+
   return (
     <AdminLayout title="CITIZENS DIRECTORY">
       <View style={styles.container}>
         {/* Top Command Bar */}
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, !isDesktop && styles.mobTopBar]}>
           <View style={styles.titleSection}>
             <TouchableOpacity 
               onPress={() => router.push('/admin/dashboard')} 
-              style={styles.backBtn}
+              style={[styles.backBtn, !isDesktop && styles.mobBackBtn]}
               activeOpacity={0.7}
             >
               <ArrowLeft size={20} color={Colors.text} />
             </TouchableOpacity>
             <View>
-              <Text style={styles.pageTitle}>CITIZENS DIRECTORY</Text>
-              <Text style={styles.pageSubtitle}>Manage and review registered civic citizens</Text>
+              <Text style={[styles.pageTitle, !isDesktop && styles.mobPageTitle]}>
+                {isDesktop ? 'CITIZENS DIRECTORY' : 'Citizens Directory'}
+              </Text>
+              <Text style={[styles.pageSubtitle, !isDesktop && styles.mobPageSubtitle]}>
+                Manage and review registered civic citizens
+              </Text>
             </View>
           </View>
 
           <TouchableOpacity 
             onPress={() => fetchCitizens(true)} 
-            style={styles.refreshBtn}
+            style={[styles.refreshBtn, !isDesktop && styles.mobRefreshBtn]}
             activeOpacity={0.7}
           >
             <RefreshCw size={16} color={Colors.text} style={{ marginRight: 6 }} />
-            <Text style={styles.refreshBtnText}>Refresh</Text>
+            <Text style={[styles.refreshBtnText, !isDesktop && { fontFamily: Typography.semiBold }]}>Refresh</Text>
           </TouchableOpacity>
         </View>
 
         {/* Search Bar */}
-        <View style={styles.searchSection}>
-          <View style={styles.searchBox}>
+        <View style={[styles.searchSection, !isDesktop && styles.mobSearchSection]}>
+          <View style={[styles.searchBox, !isDesktop && styles.mobSearchBox]}>
             <Search size={18} color={Colors.secondaryText} style={styles.searchIcon} />
             <TextInput
               placeholder="Search citizens by Name, Email, or Phone..."
               placeholderTextColor={Colors.secondaryText}
               value={searchInput}
               onChangeText={setSearchInput}
-              style={styles.searchInput}
+              style={[styles.searchInput, !isDesktop && { fontFamily: Typography.regular }]}
               autoCorrect={false}
               returnKeyType="search"
             />
@@ -624,16 +653,51 @@ const getStyles = (Colors: any) => StyleSheet.create({
     fontWeight: '700',
   },
   /* Mobile Cards */
+  mobTopBar: {
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  mobBackBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+  },
+  mobPageTitle: {
+    fontFamily: Typography.bold,
+    fontSize: 19,
+    letterSpacing: -0.2,
+  },
+  mobPageSubtitle: {
+    fontFamily: Typography.regular,
+    fontSize: 12,
+  },
+  mobRefreshBtn: {
+    minHeight: 40,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  mobSearchSection: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: Colors.surface,
+  },
+  mobSearchBox: {
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+  },
   cardsGrid: {
     gap: 12,
   },
   citizenCard: {
     backgroundColor: Colors.card,
-    borderRadius: 14,
+    borderRadius: Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
     gap: 12,
+    ...Shadows.card,
   },
   cardHeader: {
     flexDirection: 'row',

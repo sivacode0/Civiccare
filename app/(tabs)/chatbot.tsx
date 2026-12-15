@@ -23,6 +23,7 @@ import { api, handleApiError } from '../../services/api';
 import { Send, Bot, User, AlertCircle, Sparkles, MapPin, RotateCcw } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { QUICK_SUGGESTIONS, getConversationalActions, parseSmartCard } from '../../utils/chatbotUtils';
+import { WebChatbotView } from '../../components/web/WebSupportingViews';
 
 interface Message {
   id: string;
@@ -477,6 +478,28 @@ export default function ChatbotScreen() {
   const containerStyle = isDesktopWeb ? styles.webChatContainer : styles.mobileChatContainer;
   const messageRowMaxWidth = isDesktopWeb ? '70%' : '85%';
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebChatbotView
+        Colors={Colors}
+        messages={messages}
+        historyLoading={historyLoading}
+        loading={loading}
+        wsConnected={wsConnected}
+        error={error || ''}
+        lastUserMessage={lastUserMessage}
+        inputText={inputText}
+        setInputText={setInputText}
+        handleSend={handleSend}
+        sendMessage={sendMessage}
+        handleUseLocation={handleUseLocation}
+        resetChatSession={resetChatSession}
+        handleKeyPress={handleKeyPress}
+        flatListRef={flatListRef}
+      />
+    );
+  }
+
   if (historyLoading) {
     return (
       <ScreenContainer scrollable={false} noBottomInset={true}>
@@ -535,7 +558,7 @@ export default function ChatbotScreen() {
           keyExtractor={(item) => item.id}
           style={{ flex: 1 }}
           contentContainerStyle={styles.messageList}
-          showsVerticalScrollIndicator={Platform.OS === 'web'}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const isUser = item.sender === 'user';
             
@@ -617,7 +640,7 @@ export default function ChatbotScreen() {
                   <TypingIndicator />
                 </View>
               </View>
-            ) : null
+            ) : undefined
           }
         />
 

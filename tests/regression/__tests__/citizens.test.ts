@@ -14,7 +14,7 @@ describe('Citizens Directory Integration & Security', () => {
 
   beforeAll(async () => {
     // Create Citizen A
-    citizenAEmail = `cit_a_${Date.now()}@example.com`;
+    citizenAEmail = 'regtest_cit_a@example.com';
     await createTestUser(citizenAEmail, 'Password123!', 'citizen');
     citizenAToken = await login(citizenAEmail, 'Password123!');
 
@@ -23,7 +23,7 @@ describe('Citizens Directory Integration & Security', () => {
     citizenAId = String(meA.data.id);
 
     // Create Citizen B
-    citizenBEmail = `cit_b_${Date.now()}@example.com`;
+    citizenBEmail = 'regtest_cit_b@example.com';
     await createTestUser(citizenBEmail, 'Password123!', 'citizen');
     citizenBToken = await login(citizenBEmail, 'Password123!');
 
@@ -31,7 +31,7 @@ describe('Citizens Directory Integration & Security', () => {
     citizenBId = String(meB.data.id);
 
     // Create Admin User
-    const adminEmail = `admin_cit_${Date.now()}@example.com`;
+    const adminEmail = 'regtest_admin_cit@example.com';
     await createTestUser(adminEmail, 'Password123!', 'admin');
     adminToken = await login(adminEmail, 'Password123!');
 

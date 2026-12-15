@@ -21,6 +21,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { complaintService } from '../../services/complaintService';
 import { Complaint } from '../../types/complaint';
 import { handleApiError } from '../../services/api';
+import WebHistoryView from '../../components/web/WebHistoryView';
 import { 
   MapPin, 
   Calendar, 
@@ -41,6 +42,7 @@ import { MotiView } from 'moti';
 
 const STATUS_FILTERS = [
   { label: 'All', value: 'ALL' },
+  { label: 'Anonymous', value: 'ANONYMOUS' },
   { label: 'Submitted', value: 'SUBMITTED' },
   { label: 'Under Review', value: 'UNDER_REVIEW' },
   { label: 'Assigned', value: 'ASSIGNED' },
@@ -50,21 +52,21 @@ const STATUS_FILTERS = [
 ];
 
 const getStatusBadgeStyle = (status: string, Colors: any) => {
-  const norm = status ? status.toUpperCase().replace(" ", "_") : "";
+  const norm = status ? status.toUpperCase().replace(/[\s-]+/g, "_") : "";
   switch (norm) {
     case 'RESOLVED':
-      return { bg: '#10B9811A', border: '#10B981', text: '#10B981', label: 'RESOLVED' };
+      return { bg: 'rgba(46, 125, 91, 0.12)', border: '#2E7D5B', text: '#2E7D5B', label: 'RESOLVED' };
     case 'IN_PROGRESS':
-      return { bg: '#3B82F61A', border: '#3B82F6', text: '#3B82F6', label: 'IN PROGRESS' };
+      return { bg: 'rgba(59, 130, 246, 0.12)', border: '#3B82F6', text: '#3B82F6', label: 'IN PROGRESS' };
     case 'ASSIGNED':
-      return { bg: '#6366F11A', border: '#6366F1', text: '#6366F1', label: 'ASSIGNED' };
+      return { bg: 'rgba(31, 42, 68, 0.10)', border: '#1F2A44', text: '#1F2A44', label: 'ASSIGNED' };
     case 'UNDER_REVIEW':
-      return { bg: '#8B5CF61A', border: '#8B5CF6', text: '#8B5CF6', label: 'UNDER REVIEW' };
+      return { bg: 'rgba(78, 107, 138, 0.12)', border: '#4E6B8A', text: '#4E6B8A', label: 'UNDER REVIEW' };
     case 'REJECTED':
-      return { bg: '#EF44441A', border: '#EF4444', text: '#EF4444', label: 'REJECTED' };
+      return { bg: 'rgba(181, 71, 71, 0.12)', border: '#B54747', text: '#B54747', label: 'REJECTED' };
     case 'SUBMITTED':
     default:
-      return { bg: '#F59E0B1A', border: '#F59E0B', text: '#F59E0B', label: 'SUBMITTED' };
+      return { bg: 'rgba(214, 158, 54, 0.12)', border: '#D69E36', text: '#D69E36', label: 'SUBMITTED' };
   }
 };
 
@@ -187,6 +189,11 @@ const WebHistory = ({
                 >
                   <View style={{ flex: 1.2, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     {c.is_emergency || c.is_critical ? <Siren size={14} color={Colors.error} /> : null}
+                    {c.anonymous ? (
+                      <View style={{ backgroundColor: '#6366F11A', borderColor: '#6366F1', borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                        <Text style={{ fontSize: 9, fontWeight: '800', color: '#6366F1' }}>ANON</Text>
+                      </View>
+                    ) : null}
                     <Text style={[styles.refNumberText, { color: Colors.primary }]}>{c.complaint_number || `#${c.id}`}</Text>
                   </View>
 
@@ -354,6 +361,11 @@ const MobileHistory = ({
                             <Text style={styles.emergencyTagText}>EMERGENCY</Text>
                           </View>
                         ) : null}
+                        {item.anonymous ? (
+                          <View style={{ backgroundColor: '#6366F11A', borderColor: '#6366F1', borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 9, fontWeight: '800', color: '#6366F1' }}>ANON</Text>
+                          </View>
+                        ) : null}
                         <View style={[styles.prioTag, { backgroundColor: prioColor + '1A' }]}>
                           <Text style={[styles.prioTagText, { color: prioColor }]}>{item.priority || 'MEDIUM'}</Text>
                         </View>
@@ -420,10 +432,73 @@ export default function ComplaintHistory() {
     try {
       const params: any = {};
       if (searchQuery.trim()) params.search = searchQuery.trim();
-      if (statusFilter !== 'ALL') params.status = statusFilter;
+      if (statusFilter !== 'ALL' && statusFilter !== 'ANONYMOUS') params.status = statusFilter;
       
       const data = await complaintService.getMyComplaints(params);
-      const list = Array.isArray(data) ? data : (data as any).items || [];
+      let list: Complaint[] = Array.isArray(data) ? [...data] : [...((data as any).items || [])];
+
+      // Fetch status for locally stored anonymous complaints
+      try {
+        const savedAnon = await complaintService.getSavedAnonymousRecords();
+        if (savedAnon && savedAnon.length > 0) {
+          const anonResults = await Promise.allSettled(
+            savedAnon.map(r => complaintService.trackAnonymousComplaint(r.complaint_number, r.tracking_token))
+          );
+          const activeAnonComplaints: Complaint[] = [];
+          anonResults.forEach((res, idx) => {
+            if (res.status === 'fulfilled' && res.value) {
+              activeAnonComplaints.push({
+                ...res.value,
+                anonymous: true,
+              });
+            } else {
+              // Fallback to local cached summary if server unreachable
+              const fallbackRecord = savedAnon[idx];
+              activeAnonComplaints.push({
+                id: `anon-${fallbackRecord.complaint_number}`,
+                complaint_number: fallbackRecord.complaint_number,
+                title: fallbackRecord.title,
+                description: 'Anonymous Civic Report (Stored locally)',
+                category: fallbackRecord.category,
+                location: 'Reported Location',
+                address: 'Reported Location',
+                status: 'SUBMITTED',
+                priority: 'Medium',
+                anonymous: true,
+                createdAt: fallbackRecord.createdAt,
+              });
+            }
+          });
+
+          // Filter by status if a specific status filter is active
+          let filteredAnon = activeAnonComplaints;
+          if (statusFilter !== 'ALL' && statusFilter !== 'ANONYMOUS') {
+            filteredAnon = activeAnonComplaints.filter(c => (c.status || '').toUpperCase() === statusFilter.toUpperCase());
+          }
+          if (searchQuery.trim()) {
+            const q = searchQuery.trim().toLowerCase();
+            filteredAnon = filteredAnon.filter(c => 
+              (c.title || '').toLowerCase().includes(q) ||
+              (c.complaint_number || '').toLowerCase().includes(q) ||
+              (c.category || '').toLowerCase().includes(q)
+            );
+          }
+
+          if (statusFilter === 'ANONYMOUS') {
+            list = activeAnonComplaints;
+          } else {
+            // Deduplicate and merge at top
+            const existingIds = new Set(list.map(c => c.complaint_number || c.id));
+            const uniqueAnon = filteredAnon.filter(c => !existingIds.has(c.complaint_number || c.id));
+            list = [...uniqueAnon, ...list];
+          }
+        } else if (statusFilter === 'ANONYMOUS') {
+          list = [];
+        }
+      } catch (anonErr) {
+        console.warn('Could not load anonymous tracking items:', anonErr);
+      }
+
       setComplaints(list);
     } catch (err) {
       setError(handleApiError(err));
@@ -444,20 +519,20 @@ export default function ComplaintHistory() {
     fetchComplaints(false);
   };
 
-  if (isDesktopWeb) {
+  if (Platform.OS === 'web') {
     return (
-      <WebHistory 
-        complaints={complaints} 
-        loading={loading} 
-        error={error} 
+      <WebHistoryView
+        complaints={complaints}
+        loading={loading}
+        error={error}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
         onRefresh={onRefresh}
-        Colors={Colors} 
-        t={t} 
-        router={router} 
+        Colors={Colors}
+        t={t}
+        router={router}
       />
     );
   }

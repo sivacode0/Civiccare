@@ -1,18 +1,21 @@
 {
   "expo": {
-    "name": "universal-app",
-    "slug": "universal-app",
+    "name": "CivicCare",
+    "slug": "civiccare",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.civiccare.app"
+      "bundleIdentifier": "com.civiccare.app",
+      "infoPlist": {
+        "CFBundleDisplayName": "CivicCare"
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#111827",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -22,6 +25,9 @@
     },
     "scheme": "civiccare",
     "web": {
+      "name": "CivicCare",
+      "shortName": "CivicCare",
+      "description": "CivicCare - Municipal Grievance Redressal & Citizen Reporting Platform",
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
@@ -33,7 +39,8 @@
           "locationAlwaysAndWhenInUsePermission": "Allow CivicCare to use your location."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-status-bar"
     ]
   }
 }

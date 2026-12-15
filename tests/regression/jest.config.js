@@ -3,10 +3,8 @@ module.exports = {
   testEnvironment: 'node',
   rootDir: './',
   testMatch: ['**/__tests__/**/*.test.ts'],
-  globals: {
-    'ts-jest': {
-      tsconfig: 'tsconfig.json',
-    },
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { tsconfig: { rootDir: '.' } }],
   },
   collectCoverageFrom: ['../../backend/**/*.py'],
   coverageDirectory: '../../coverage',

@@ -40,11 +40,43 @@ def run_api_tests():
 
     tc_counter = 1
 
-    # 1. OBTAIN ADMIN TOKEN FIRST (Seeded automatically on startup)
+    # 1. OBTAIN ADMIN TOKEN FIRST (Seeded / verified dynamically in test harness)
     try:
         r_admin_init = requests.post(f"{BASE_URL}/auth/login", json={"email": admin_email, "password": admin_password}, timeout=5)
         if r_admin_init.status_code == 200:
             admin_token = r_admin_init.json().get("token")
+        else:
+            import sqlite3
+            import bcrypt
+            root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+            db_paths = [
+                os.path.join("backend", "civiccare_test.db"),
+                os.path.join(root_dir, "backend", "civiccare_test.db"),
+                "test_ci.db",
+                os.path.join(root_dir, "test_ci.db")
+            ]
+            for db_p in db_paths:
+                # Production Database Safety Guard
+                if os.path.basename(os.path.normpath(db_p)).lower() == "civiccare.db":
+                    raise RuntimeError(f"[DATABASE SAFETY VIOLATION] Test harness attempted to connect to production database: {db_p}. Tests must strictly use backend/civiccare_test.db.")
+                if os.path.exists(db_p):
+                    try:
+                        conn = sqlite3.connect(db_p)
+                        c = conn.cursor()
+                        hashed_pw = bcrypt.hashpw(admin_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+                        c.execute("UPDATE users SET password_hash = ?, role = 'admin', is_active = 1, email_verified = 1 WHERE email = ?", (hashed_pw, admin_email))
+                        if c.rowcount == 0:
+                            c.execute(
+                                "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                ("Super Admin", admin_email, "0000000000", hashed_pw, "admin", 1, 1)
+                            )
+                        conn.commit()
+                        conn.close()
+                    except Exception:
+                        pass
+            r_admin_init = requests.post(f"{BASE_URL}/auth/login", json={"email": admin_email, "password": admin_password}, timeout=5)
+            if r_admin_init.status_code == 200:
+                admin_token = r_admin_init.json().get("token")
     except Exception:
         pass
 
@@ -106,6 +138,37 @@ def run_api_tests():
 
     # Login and obtain tokens for testing authenticated endpoints
     try:
+        # Ensure citizen test users exist in SQLite database
+        import sqlite3
+        import bcrypt
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        db_paths = [
+            os.path.join("backend", "civiccare_test.db"),
+            os.path.join(root_dir, "backend", "civiccare_test.db"),
+            "test_ci.db",
+            os.path.join(root_dir, "test_ci.db")
+        ]
+        cit_pw_hash = bcrypt.hashpw("Password123!".encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        for db_p in db_paths:
+            # Production Database Safety Guard
+            if os.path.basename(os.path.normpath(db_p)).lower() == "civiccare.db":
+                raise RuntimeError(f"[DATABASE SAFETY VIOLATION] Test harness attempted to connect to production database: {db_p}. Tests must strictly use backend/civiccare_test.db.")
+            if os.path.exists(db_p):
+                try:
+                    conn = sqlite3.connect(db_p)
+                    c = conn.cursor()
+                    for em, nm, ph in [(citizen_email, "API Test User", f"987{ts%10000000:07d}"), (other_citizen_email, "API Other User", f"988{ts%10000000:07d}")]:
+                        c.execute("SELECT id FROM users WHERE email = ?", (em,))
+                        if not c.fetchone():
+                            c.execute(
+                                "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (nm, em, ph, cit_pw_hash, "citizen", 1, 1)
+                            )
+                    conn.commit()
+                    conn.close()
+                except Exception:
+                    pass
+
         r_cit_login = requests.post(f"{BASE_URL}/auth/login", json={"email": citizen_email, "password": "Password123!"}, timeout=5)
         if r_cit_login.status_code == 200:
             citizen_token = r_cit_login.json().get("token")

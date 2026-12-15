@@ -64,9 +64,9 @@ export default function Input({
             activeOpacity={0.7}
           >
             {isPasswordVisible ? (
-              <EyeOff size={20} color={Colors.secondaryText} />
+              <EyeOff size={18} color={Colors.secondaryText} />
             ) : (
-              <Eye size={20} color={Colors.secondaryText} />
+              <Eye size={18} color={Colors.secondaryText} />
             )}
           </TouchableOpacity>
         ) : null}
@@ -80,29 +80,29 @@ export default function Input({
 const getStyles = (Colors: any) => StyleSheet.create({
   container: {
     width: '100%',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   label: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: Colors.secondaryText,
-    marginBottom: 8,
+    color: Colors.text,
+    marginBottom: 6,
   },
   inputWrapper: {
-    height: 52,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.card,
-    borderRadius: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
   },
   multilineWrapper: {
     height: undefined,
-    minHeight: 120,
+    minHeight: 110,
     alignItems: 'flex-start',
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   focusedWrapper: {
     borderColor: Colors.primaryLight,
@@ -114,11 +114,11 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flex: 1,
     height: '100%',
     color: Colors.text,
-    fontSize: 16,
+    fontSize: 14,
   },
   multilineInput: {
     height: undefined,
-    minHeight: 92,
+    minHeight: 86,
     textAlignVertical: 'top',
   },
   iconContainer: {

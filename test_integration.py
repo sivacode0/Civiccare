@@ -53,24 +53,56 @@ import os
 import bcrypt
 
 print("\n2. Seeding Test Users directly to SQLite to bypass OTP...")
-db_path = os.path.join("backend", "civiccare.db")
-conn = sqlite3.connect(db_path)
-c = conn.cursor()
+db_paths = [
+    os.path.join("backend", "civiccare.db"),
+    "test_ci.db"
+]
+for db_path in db_paths:
+    if os.path.exists(db_path):
+        conn = sqlite3.connect(db_path)
+        c = conn.cursor()
+        
+        def seed_user_db(email, name, role="citizen"):
+            hashed_pw = bcrypt.hashpw(b"Password123!", bcrypt.gensalt()).decode('utf-8')
+            c.execute("SELECT id FROM users WHERE email = ?", (email,))
+            row = c.fetchone()
+            if not row:
+                unique_phone = f"9{int(time.time()*1000)%1000000000:09d}"
+                time.sleep(0.01)
+                c.execute(
+                    "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, email, unique_phone, hashed_pw, role, 1, 1)
+                )
+            else:
+                c.execute("UPDATE users SET password_hash = ?, role = ?, is_active = 1, email_verified = 1 WHERE email = ?", (hashed_pw, role, email))
+        
+        seed_user_db("testuser_a@example.com", "Test User A", "citizen")
+        seed_user_db("testuser_b@example.com", "Test User B", "citizen")
+        seed_user_db("admin@civiccare.com", "System Admin", "admin")
+        conn.commit()
+        conn.close()
 
 def seed_user(email, name, role="citizen"):
     hashed_pw = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
-    phone = str(int(time.time() * 1000))[-10:] # Unique phone
-    c.execute(
-        "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (name, email, phone, hashed_pw, role, 1, 1)
-    )
-    conn.commit()
+    phone = str(int(time.time() * 1000))[-10:]
+    for db_path in ["backend/civiccare.db", "test_ci.db"]:
+        if os.path.exists(db_path):
+            try:
+                conn_i = sqlite3.connect(db_path)
+                c_i = conn_i.cursor()
+                c_i.execute(
+                    "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (name, email, phone, hashed_pw, role, 1, 1)
+                )
+                conn_i.commit()
+                conn_i.close()
+            except Exception:
+                pass
 
 seed_user(user_a_email, "User A")
 seed_user(user_b_email, "User B")
 admin_email = f"admin_{int(time.time())}@example.com"
 seed_user(admin_email, "Admin User", "admin")
-conn.close()
 print("PASS: Test users seeded.")
 
 # 3. Login

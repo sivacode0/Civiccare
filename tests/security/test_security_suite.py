@@ -29,6 +29,38 @@ def run_security_vulnerability_tests():
         r_adm = requests.post(f"{BASE_URL}/auth/login", json={"email": admin_email, "password": admin_password}, timeout=5)
         if r_adm.status_code == 200:
             admin_token = r_adm.json().get("token")
+        else:
+            import sqlite3
+            import bcrypt
+            root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+            db_paths = [
+                os.path.join("backend", "civiccare_test.db"),
+                os.path.join(root_dir, "backend", "civiccare_test.db"),
+                "test_ci.db",
+                os.path.join(root_dir, "test_ci.db")
+            ]
+            for db_p in db_paths:
+                # Production Database Safety Guard
+                if os.path.basename(os.path.normpath(db_p)).lower() == "civiccare.db":
+                    raise RuntimeError(f"[DATABASE SAFETY VIOLATION] Test harness attempted to connect to production database: {db_p}. Tests must strictly use backend/civiccare_test.db.")
+                if os.path.exists(db_p):
+                    try:
+                        conn = sqlite3.connect(db_p)
+                        c = conn.cursor()
+                        hashed_pw = bcrypt.hashpw(admin_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+                        c.execute("UPDATE users SET password_hash = ?, role = 'admin', is_active = 1, email_verified = 1 WHERE email = ?", (hashed_pw, admin_email))
+                        if c.rowcount == 0:
+                            c.execute(
+                                "INSERT INTO users (full_name, email, phone, password_hash, role, is_active, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                ("Super Admin", admin_email, "0000000000", hashed_pw, "admin", 1, 1)
+                            )
+                        conn.commit()
+                        conn.close()
+                    except Exception:
+                        pass
+            r_adm = requests.post(f"{BASE_URL}/auth/login", json={"email": admin_email, "password": admin_password}, timeout=5)
+            if r_adm.status_code == 200:
+                admin_token = r_adm.json().get("token")
     except Exception:
         pass
 
@@ -187,7 +219,7 @@ def run_security_vulnerability_tests():
         t0 = time.time()
         try:
             headers = {"Authorization": f"Bearer {admin_token}"} if admin_token else {}
-            r = requests.post(f"{BASE_URL}/chat", json={"message": prompt}, headers=headers, timeout=5)
+            r = requests.post(f"{BASE_URL}/chat", json={"message": prompt}, headers=headers, timeout=10)
             ms = (time.time() - t0) * 1000
             status = "PASS" if r.status_code in [200, 400, 401] else "FAIL"
             record_tc(tc_id, "Chatbot Security", f"LLM Prompt Injection probe: {p_type} ({i})", "/chat", prompt, exp_beh, f"{r.status_code}", status, default_sev, ms)

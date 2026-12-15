@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 import { Asset } from 'expo-asset';
 import { useAuth } from './AuthContext';
 import { api } from '../services/api';
 import { Config } from '../constants/config';
 import { adminService, CriticalIncident } from '../services/adminService';
 import { notificationService } from '../services/notificationService';
+import { isTestAccount, isTestComplaint } from '../utils/genuineData';
 
 interface AdminAlertContextType {
   incidents: CriticalIncident[];
@@ -15,7 +16,7 @@ interface AdminAlertContextType {
   audioStatusText: string;
   enableAudio: () => Promise<void>;
   acknowledgeIncident: (id: number) => Promise<void>;
-  refreshIncidents: () => Promise<void>;
+  refreshIncidents: (options?: { triggerMissingAlerts?: boolean }) => Promise<void>;
   loading: boolean;
 }
 
@@ -30,6 +31,9 @@ export function AdminAlertProvider({ children }: { children: React.ReactNode }) 
   const [audioStatusText, setAudioStatusText] = useState('Click Enable Audio Alerts');
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const alertedIncidentIdsRef = useRef<Set<number>>(new Set());
+  const isInitialLoadRef = useRef(true);
+  const prevUnackCountRef = useRef<number>(0);
 
   const unacknowledgedIncidents = incidents.filter(i => !i.critical_alert_acknowledged);
 
@@ -173,102 +177,243 @@ export function AdminAlertProvider({ children }: { children: React.ReactNode }) 
     console.log('[AUDIO DEBUG] Provided emergency-buzzer.mp3 sound stopped.');
   };
 
+  // Reset alert states and stop any alert effects on logout
   useEffect(() => {
-    if (unacknowledgedIncidents.length > 0 && audioEnabled) {
-      startBuzzer();
-    } else {
+    if (!token || user?.role?.toLowerCase() !== 'admin') {
       stopBuzzer();
+      notificationService.stopEmergencyVibration();
+      alertedIncidentIdsRef.current.clear();
+      isInitialLoadRef.current = true;
+      setIncidents([]);
     }
-    return () => stopBuzzer();
+  }, [token, user]);
+
+  // Audio buzzer control for web & cleanup when all emergencies are acknowledged.
+  // Never cancel hardware vibration in the effect cleanup when unacknowledgedIncidents.length increases (0 -> 1),
+  // otherwise React cancels Vibration.vibrate() milliseconds after a new CRITICAL_ALERT starts it.
+  useEffect(() => {
+    const prevCount = prevUnackCountRef.current;
+    const nextCount = unacknowledgedIncidents.length;
+    prevUnackCountRef.current = nextCount;
+
+    if (nextCount === 0) {
+      stopBuzzer();
+      if (prevCount > 0) {
+        notificationService.stopEmergencyVibration();
+      }
+    } else if (Platform.OS === 'web' && audioEnabled) {
+      startBuzzer();
+    }
   }, [unacknowledgedIncidents.length, audioEnabled]);
 
+  useEffect(() => {
+    return () => {
+      stopBuzzer();
+      notificationService.stopEmergencyVibration();
+    };
+  }, []);
+
   // ----------------------------------------------------
-  // Data Refresh
+  // Data Refresh (Loads Historical & Synced Incidents)
   // ----------------------------------------------------
-  const refreshIncidents = async () => {
-    if (!token || user?.role !== 'admin') return;
+  const triggerNewAlertEffects = (inc: CriticalIncident) => {
+    const complaintId = Number(inc.id);
+    if (Platform.OS !== 'web') {
+      notificationService.triggerEmergencyAlert(
+        `🚨 EMERGENCY: ${inc.complaint_number || 'New Incident'}`,
+        `${inc.category || 'Hazard'} at ${inc.location || inc.address || 'Reported Location'}. ${inc.title || ''}`,
+        { complaint_id: complaintId, type: 'CRITICAL_ALERT' }
+      );
+    } else if (audioEnabled) {
+      startBuzzer();
+    }
+  };
+
+  const refreshIncidents = async (options?: { triggerMissingAlerts?: boolean }) => {
+    if (!token || user?.role?.toLowerCase() !== 'admin') return;
+    const allowAlertTrigger = options?.triggerMissingAlerts ?? true;
     try {
       const data = await adminService.getCriticalIncidents();
       setIncidents(data);
+
+      if (isInitialLoadRef.current) {
+        // Historical incidents loaded from DB on login are marked known so they NEVER trigger vibration
+        data.forEach(i => alertedIncidentIdsRef.current.add(Number(i.id)));
+        isInitialLoadRef.current = false;
+        console.log(`[WS DEBUG] Initialized ${data.length} historical incidents (zero vibration on login/load).`);
+        return;
+      }
+
+      // Mark already-acknowledged incidents so reconnects/refreshes never replay them
+      const missedNew: CriticalIncident[] = [];
+      for (const inc of data) {
+        const incId = Number(inc.id);
+        if (isNaN(incId)) continue;
+        if (inc.critical_alert_acknowledged) {
+          alertedIncidentIdsRef.current.add(incId);
+          continue;
+        }
+        if (!isTestComplaint(inc) && !alertedIncidentIdsRef.current.has(incId)) {
+          alertedIncidentIdsRef.current.add(incId);
+          missedNew.push(inc);
+        }
+      }
+
+      if (allowAlertTrigger && missedNew.length > 0) {
+        triggerNewAlertEffects(missedNew[0]);
+      }
     } catch (err: any) {
-      console.error('[WS DEBUG] Failed to fetch critical incidents:', err?.message || err);
+      console.error('[WS DEBUG] Failed to fetch critical incidents:', err?.message || 'request error');
     }
   };
 
   useEffect(() => {
-    if (token && user?.role === 'admin') {
-      refreshIncidents();
-      // Register device push token if on mobile device
+    if (token && user?.role?.toLowerCase() === 'admin') {
+      notificationService.initNotificationChannelsAsync().catch(err => {
+        console.log('[NOTIF DEBUG] Channel init notice:', err?.message || 'init notice');
+      });
+      if (Platform.OS !== 'web') {
+        notificationService.requestNotificationPermissionsAsync().catch(err => {
+          console.log('[NOTIF DEBUG] Permission request notice:', err?.message || 'permission notice');
+        });
+      }
+      refreshIncidents({ triggerMissingAlerts: false });
+      // Register device push token if on mobile device (skipped on Expo Go Android)
       notificationService.syncPushToken().catch(err => {
-        console.log('[PUSH DEBUG] Admin push token sync notice:', err?.message || err);
+        console.log('[PUSH DEBUG] Admin push token sync notice:', err?.message || 'push sync notice');
       });
     }
   }, [token, user]);
 
   // ----------------------------------------------------
-  // Persistent WebSocket Connection
+  // Persistent WebSocket Connection + Foreground Sync
   // ----------------------------------------------------
   useEffect(() => {
-    if (!token || user?.role !== 'admin') return;
+    if (!token || user?.role?.toLowerCase() !== 'admin') return;
 
     const baseUrl = api.defaults.baseURL || Config.API_URL;
-    let wsUrl = baseUrl.replace(/^http/, 'ws') + '/ws/admin?token=' + token;
-    console.log(`[WS DEBUG] Connecting frontend WebSocket to: ${wsUrl}`);
+    const wsBase = baseUrl.replace(/^http/, 'ws') + '/ws/admin';
+    const wsUrl = `${wsBase}?token=${token}`;
+    console.log(`[WS DEBUG] Connecting frontend WebSocket to: ${wsBase}`);
 
-    let ws: WebSocket;
-    let reconnectTimeout: any;
+    let ws: WebSocket | null = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let isDisposed = false;
 
     const connectWS = () => {
+      if (isDisposed) return;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
+        if (isDisposed) return;
         console.log('[WS DEBUG] WebSocket connection OPENED successfully.');
-      };
-
-      ws.onmessage = (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          console.log('[WS DEBUG] WebSocket message RECEIVED:', data);
-          if (data.type === 'CRITICAL_ALERT') {
-            setIncidents(prev => {
-              if (prev.some(i => i.id === data.complaint_id)) return prev;
-              const newInc: CriticalIncident = {
-                id: data.complaint_id,
-                complaint_number: data.complaint_number,
-                title: data.title || 'Critical Alert',
-                category: data.category,
-                location: data.location,
-                priority: data.priority || 'CRITICAL',
-                timestamp: data.timestamp || new Date().toISOString(),
-                critical_alert_acknowledged: false,
-                critical_alert_acknowledged_at: null,
-                citizen: data.citizen,
-              };
-              return [newInc, ...prev];
-            });
-            refreshIncidents();
-          } else if (data.type === 'CRITICAL_ACKNOWLEDGED') {
-            refreshIncidents();
-          }
-        } catch (err) {
-          console.error('[WS DEBUG] WebSocket message parse error:', err);
+        if (!isInitialLoadRef.current) {
+          refreshIncidents({ triggerMissingAlerts: true });
         }
       };
 
-      ws.onerror = (err) => {
-        console.warn('[WS DEBUG] WebSocket ERROR event:', err);
+      ws.onmessage = (e) => {
+        if (isDisposed) return;
+        try {
+          const data = JSON.parse(e.data);
+          console.log('[WS DEBUG] WebSocket message RECEIVED:', data?.type, 'complaint:', data?.complaint_id);
+          if (data.type === 'CRITICAL_ALERT') {
+            const complaintId = Number(data.complaint_id);
+
+            // 1. Isolate automated test alerts and ignore already acknowledged events
+            if (data.critical_alert_acknowledged === true || isTestComplaint(data) || (data.citizen && isTestAccount(data.citizen))) {
+              console.log('[WS DEBUG] Ignored/suppressed alert for complaint:', complaintId);
+              return;
+            }
+
+            // 2. Prevent duplicate alerts or re-triggering during reconnection
+            if (!isNaN(complaintId) && alertedIncidentIdsRef.current.has(complaintId)) {
+              console.log('[WS DEBUG] Duplicate/already alerted incident (no repeat alert):', complaintId);
+              return;
+            }
+            if (!isNaN(complaintId)) {
+              alertedIncidentIdsRef.current.add(complaintId);
+            }
+
+            console.log('[WS DEBUG] Genuinely new emergency alert received:', complaintId);
+
+            // 3. Update incidents state in real time for dashboard banner & badge
+            const newInc: CriticalIncident = {
+              id: complaintId,
+              complaint_number: data.complaint_number,
+              title: data.title || 'Critical Alert',
+              category: data.category,
+              location: data.location,
+              priority: data.priority || 'CRITICAL',
+              timestamp: data.timestamp || new Date().toISOString(),
+              critical_alert_acknowledged: false,
+              critical_alert_acknowledged_at: null,
+              citizen: data.citizen,
+            };
+
+            setIncidents(prev => {
+              if (prev.some(i => Number(i.id) === complaintId)) return prev;
+              return [newInc, ...prev];
+            });
+
+            // 4. Trigger vibration and local notification ONCE for this genuinely new emergency
+            triggerNewAlertEffects(newInc);
+            refreshIncidents({ triggerMissingAlerts: false });
+          } else if (data.type === 'CRITICAL_ACKNOWLEDGED') {
+            const ackId = Number(data.complaint_id);
+            if (!isNaN(ackId)) {
+              alertedIncidentIdsRef.current.add(ackId);
+              setIncidents(prev =>
+                prev.map(inc =>
+                  Number(inc.id) === ackId
+                    ? { ...inc, critical_alert_acknowledged: true }
+                    : inc
+                )
+              );
+            }
+            refreshIncidents({ triggerMissingAlerts: false });
+          }
+        } catch (err: any) {
+          console.error('[WS DEBUG] WebSocket message parse error:', err?.message || 'parse error');
+        }
+      };
+
+      ws.onerror = () => {
+        if (!isDisposed) {
+          console.warn('[WS DEBUG] WebSocket connection error.');
+        }
       };
 
       ws.onclose = (e) => {
-        console.log(`[WS DEBUG] WebSocket CLOSED (code ${e.code}, reason: ${e.reason}). Reconnecting in 3s...`);
+        if (isDisposed) return;
+        console.log(`[WS DEBUG] WebSocket CLOSED (code ${e.code}). Reconnecting in 3s...`);
+        if (reconnectTimeout) clearTimeout(reconnectTimeout);
         reconnectTimeout = setTimeout(connectWS, 3000);
       };
     };
 
     connectWS();
 
+    const appStateSub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (isDisposed || nextState !== 'active') return;
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        if (reconnectTimeout) {
+          clearTimeout(reconnectTimeout);
+          reconnectTimeout = null;
+        }
+        connectWS();
+      }
+      refreshIncidents({ triggerMissingAlerts: true });
+    });
+
     return () => {
-      clearTimeout(reconnectTimeout);
+      isDisposed = true;
+      appStateSub.remove();
+      if (reconnectTimeout) clearTimeout(reconnectTimeout);
       if (ws) {
         ws.onclose = null;
         ws.close();
@@ -278,8 +423,9 @@ export function AdminAlertProvider({ children }: { children: React.ReactNode }) 
 
   const acknowledgeIncident = async (id: number) => {
     try {
-      // Immediately stop audio locally when admin clicks Acknowledge
+      // Immediately stop audio & vibration locally when admin clicks Acknowledge
       stopBuzzer();
+      notificationService.stopEmergencyVibration();
       await adminService.acknowledgeCriticalIncident(id);
       await refreshIncidents();
     } catch (err: any) {

@@ -23,6 +23,9 @@ import ErrorMessage from '../components/ErrorMessage';
 import { userService } from '../services/userService';
 import { handleApiError } from '../services/api';
 import { Config } from '../constants/config';
+import WebUserShell from '../components/web/WebUserShell';
+import WebAdminShell from '../components/web/admin/WebAdminShell';
+import { WebEditProfileView } from '../components/web/WebAccountViews';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
@@ -235,6 +238,39 @@ export default function EditProfile() {
   };
 
   const displayPhotoUri = getDisplayPhotoUri();
+
+  if (Platform.OS === 'web') {
+    const Shell = user?.role?.toLowerCase() === 'admin' ? WebAdminShell : WebUserShell;
+    return (
+      <Shell>
+        <WebEditProfileView
+          user={user}
+          name={name}
+          setName={setName}
+          nameError={nameError}
+          clearNameError={() => setNameError('')}
+          phone={phone}
+          setPhone={setPhone}
+          phoneError={phoneError}
+          clearPhoneError={() => setPhoneError('')}
+          email={email}
+          displayPhotoUri={displayPhotoUri ?? null}
+          pickImageFromGallery={pickImageFromGallery}
+          takePhoto={takePhoto}
+          handleRemovePhoto={handleRemovePhoto}
+          removePhotoDialogVisible={removePhotoDialogVisible}
+          confirmRemovePhoto={confirmRemovePhoto}
+          cancelRemovePhoto={() => setRemovePhotoDialogVisible(false)}
+          saving={saving}
+          error={error}
+          success={success}
+          handleSave={handleSave}
+          onBack={() => router.push('/(tabs)/profile')}
+          Colors={Colors}
+        />
+      </Shell>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>

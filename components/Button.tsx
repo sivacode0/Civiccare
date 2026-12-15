@@ -30,8 +30,9 @@ export default function Button({
   style,
   textStyle,
 }: ButtonProps) {
-  const { colors: Colors } = useTheme();
-  const styles = React.useMemo(() => getStyles(Colors), [Colors]);
+  const { colors: Colors, theme } = useTheme();
+  const isDark = theme === 'dark';
+  const styles = React.useMemo(() => getStyles(Colors, isDark), [Colors, isDark]);
 
   const getButtonStyles = () => {
     switch (variant) {
@@ -64,7 +65,7 @@ export default function Button({
     <TouchableOpacity
       onPress={onPress}
       disabled={isButtonDisabled}
-      activeOpacity={0.8}
+      activeOpacity={0.85}
       style={[
         styles.button, 
         getButtonStyles(), 
@@ -74,7 +75,11 @@ export default function Button({
     >
       {loading ? (
         <>
-          <ActivityIndicator color={variant === 'outline' ? Colors.primary : Colors.text} size="small" style={{ marginRight: loadingLabel ? 8 : 0 }} />
+          <ActivityIndicator 
+            color={variant === 'outline' ? Colors.primaryLight : '#ffffff'} 
+            size="small" 
+            style={{ marginRight: loadingLabel ? 8 : 0 }} 
+          />
           {loadingLabel ? (
             <Text style={[styles.text, getTextStyles(), textStyle]}>{loadingLabel}</Text>
           ) : null}
@@ -88,47 +93,45 @@ export default function Button({
   );
 }
 
-const getStyles = (Colors: any) => StyleSheet.create({
+const getStyles = (Colors: any, isDark: boolean) => StyleSheet.create({
   button: {
-    height: 52,
-    borderRadius: 12,
+    height: 48,
+    borderRadius: 10, // Clean modest corner radius per Style 8
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
     flexDirection: 'row',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   primaryButton: {
-    backgroundColor: Colors.primary,
+    backgroundColor: isDark ? Colors.primaryLight : Colors.primary, // #111827 in light, #3B82F6 in dark
   },
   secondaryButton: {
-    backgroundColor: Colors.secondaryCard,
+    backgroundColor: isDark ? Colors.surface : Colors.secondaryCard,
+    borderColor: Colors.border,
   },
   dangerButton: {
-    backgroundColor: Colors.error,
+    backgroundColor: Colors.error, // #B54747
   },
   outlineButton: {
     backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: Colors.primary,
+    borderWidth: 1.5,
+    borderColor: Colors.primaryLight,
   },
   disabledButton: {
     opacity: 0.5,
   },
   text: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   whiteText: {
     color: '#ffffff',
   },
   secondaryText: {
-    color: Colors.secondaryText,
+    color: Colors.text,
   },
   outlineText: {
     color: Colors.primaryLight,

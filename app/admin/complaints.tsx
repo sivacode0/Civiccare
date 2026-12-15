@@ -15,11 +15,17 @@ import {
 } from 'react-native';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useAdminAlerts } from '../../context/AdminAlertContext';
 import { adminService, AdminComplaintSummary } from '../../services/adminService';
 import { useRouter } from 'expo-router';
 import AdminLayout from '../../components/AdminLayout';
 import Avatar from '../../components/Avatar';
+import StatusBadge from '../../components/StatusBadge';
 import { resolveImageUrl } from '../../utils/image';
+import { formatReadableLocation, getStatusPresentation } from '../../utils/complaintPresentation';
+import { Radius, Shadows, Typography } from '../../constants/theme';
+import WebAdminShell from '../../components/web/admin/WebAdminShell';
+import WebAdminComplaintsView from '../../components/web/admin/WebAdminComplaintsView';
 import { 
   Search, 
   Filter, 
@@ -50,6 +56,7 @@ export default function AdminComplaints() {
   const { t } = useLanguage();
   const styles = React.useMemo(() => getStyles(Colors), [Colors]);
   const router = useRouter();
+  const { incidents, unacknowledgedIncidents } = useAdminAlerts();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
@@ -129,6 +136,13 @@ export default function AdminComplaints() {
   useEffect(() => {
     fetchComplaints(page);
   }, [page, searchQuery, selectedCategory, selectedStatus, selectedPriority, isEmergencyOnly, isCriticalOnly]);
+
+  // Keep admin complaints list synchronized automatically when emergency alerts update
+  useEffect(() => {
+    if (incidents.length > 0) {
+      fetchComplaints(page, true);
+    }
+  }, [incidents.length, unacknowledgedIncidents.length]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -220,6 +234,55 @@ export default function AdminComplaints() {
     }
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminComplaintsView
+          complaints={complaints}
+          total={total}
+          page={page}
+          totalPages={totalPages}
+          setPage={setPage}
+          loading={loading}
+          error={error}
+          searchInput={searchInput}
+          setSearchInput={setSearchInput}
+          selectedCategory={selectedCategory}
+          setSelectedCategory={setSelectedCategory}
+          selectedStatus={selectedStatus}
+          setSelectedStatus={setSelectedStatus}
+          selectedPriority={selectedPriority}
+          setSelectedPriority={setSelectedPriority}
+          isEmergencyOnly={isEmergencyOnly}
+          setIsEmergencyOnly={setIsEmergencyOnly}
+          isCriticalOnly={isCriticalOnly}
+          setIsCriticalOnly={setIsCriticalOnly}
+          showFilters={showFilters}
+          setShowFilters={setShowFilters}
+          handleResetFilters={handleResetFilters}
+          onRefresh={onRefresh}
+          openDetailModal={openDetailModal}
+          detailModalVisible={detailModalVisible}
+          setDetailModalVisible={setDetailModalVisible}
+          activeComplaint={activeComplaint}
+          detailLoading={detailLoading}
+          newStatus={newStatus}
+          setNewStatus={setNewStatus}
+          adminRemarks={adminRemarks}
+          setAdminRemarks={setAdminRemarks}
+          updatingStatus={updatingStatus}
+          statusSuccessMessage={statusSuccessMessage}
+          handleUpdateStatus={handleUpdateStatus}
+          categories={CATEGORIES}
+          statuses={STATUSES}
+          priorities={PRIORITIES}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
+
   return (
     <AdminLayout>
       <ScrollView 
@@ -227,30 +290,34 @@ export default function AdminComplaints() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
       >
         {/* Header */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>COMPLAINTS MANAGEMENT</Text>
-            <Text style={styles.subtitle}>Review, filter, and manage municipal complaint tickets.</Text>
+        <View style={[styles.headerRow, !isDesktop && styles.mobHeaderRow]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, !isDesktop && styles.mobTitle]}>
+              {isDesktop ? 'COMPLAINTS MANAGEMENT' : 'Complaints Management'}
+            </Text>
+            <Text style={[styles.subtitle, !isDesktop && styles.mobSubtitle]}>
+              Review, filter, and manage municipal complaint tickets.
+            </Text>
           </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity style={styles.refreshBtn} onPress={() => fetchComplaints(page)}>
+            <TouchableOpacity style={[styles.refreshBtn, !isDesktop && styles.mobRefreshBtn]} onPress={() => fetchComplaints(page)}>
               <RefreshCw size={16} color={Colors.text} />
-              <Text style={styles.refreshBtnText}>Refresh</Text>
+              <Text style={[styles.refreshBtnText, !isDesktop && { fontFamily: Typography.semiBold }]}>Refresh</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Search and Filters Bar */}
-        <View style={styles.controlBox}>
-          <View style={styles.searchBarRow}>
-            <View style={styles.searchContainer}>
+        <View style={[styles.controlBox, !isDesktop && Shadows.card]}>
+          <View style={[styles.searchBarRow, !isDesktop && styles.mobSearchBarRow]}>
+            <View style={[styles.searchContainer, !isDesktop && styles.mobSearchContainer]}>
               <Search size={18} color={Colors.secondaryText} style={styles.searchIcon} />
               <TextInput
-                placeholder="Search report #, title, location, or citizen name/email/phone..."
+                placeholder={isDesktop ? 'Search report #, title, location, or citizen name/email/phone...' : 'Search ID, title, location, citizen...'}
                 placeholderTextColor={Colors.secondaryText}
                 value={searchInput}
                 onChangeText={setSearchInput}
-                style={styles.searchInput}
+                style={[styles.searchInput, !isDesktop && { fontFamily: Typography.regular }]}
                 autoCorrect={false}
               />
               {searchInput ? (
@@ -260,20 +327,22 @@ export default function AdminComplaints() {
               ) : null}
             </View>
 
-            <TouchableOpacity 
-              style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive]}
-              onPress={() => setShowFilters(!showFilters)}
-            >
-              <Filter size={18} color={showFilters ? '#ffffff' : Colors.text} />
-              <Text style={[styles.filterToggleText, showFilters && { color: '#ffffff' }]}>Filters</Text>
-            </TouchableOpacity>
-
-            {(selectedCategory !== 'All' || selectedStatus !== 'All' || selectedPriority !== 'All' || isEmergencyOnly || isCriticalOnly || searchQuery) && (
-              <TouchableOpacity style={styles.resetBtn} onPress={handleResetFilters}>
-                <RotateCcw size={16} color={Colors.error} />
-                <Text style={styles.resetBtnText}>Reset</Text>
+            <View style={!isDesktop ? styles.mobFilterActionsRow : { flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity 
+                style={[styles.filterToggleBtn, showFilters && styles.filterToggleBtnActive, !isDesktop && styles.mobFilterToggleBtn]}
+                onPress={() => setShowFilters(!showFilters)}
+              >
+                <Filter size={17} color={showFilters ? '#ffffff' : Colors.text} />
+                <Text style={[styles.filterToggleText, !isDesktop && { fontFamily: Typography.semiBold }, showFilters && { color: '#ffffff' }]}>Filters</Text>
               </TouchableOpacity>
-            )}
+
+              {(selectedCategory !== 'All' || selectedStatus !== 'All' || selectedPriority !== 'All' || isEmergencyOnly || isCriticalOnly || Boolean(searchQuery)) ? (
+                <TouchableOpacity style={[styles.resetBtn, !isDesktop && styles.mobResetBtn]} onPress={handleResetFilters}>
+                  <RotateCcw size={15} color={Colors.error} />
+                  <Text style={[styles.resetBtnText, !isDesktop && { fontFamily: Typography.semiBold }]}>Reset</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
 
           {showFilters && (
@@ -457,76 +526,104 @@ export default function AdminComplaints() {
         ) : (
           /* Mobile Card View */
           <View style={styles.cardsContainer}>
-            {complaints.map(item => (
-              <TouchableOpacity 
-                key={item.id} 
-                style={styles.card}
-                activeOpacity={0.85}
-                onPress={() => openDetailModal(item.id)}
-              >
-                <View style={styles.cardHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1 }}>
-                    <Text style={styles.cardReportNum}>{item.complaint_number || `#${item.id}`}</Text>
-                    {item.is_emergency && (
-                      <View style={styles.emergencyTag}>
-                        <Siren size={10} color="#FFF" />
-                        <Text style={styles.emergencyTagText}>EMERGENCY</Text>
-                      </View>
-                    )}
-                    {item.is_critical && !item.is_emergency && (
-                      <View style={styles.criticalTag}>
-                        <AlertTriangle size={10} color="#FFF" />
-                        <Text style={styles.criticalTagText}>CRITICAL</Text>
-                      </View>
-                    )}
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(item.priority) + '20', borderColor: getPriorityColor(item.priority) }]}>
-                      <Text style={[styles.priorityText, { color: getPriorityColor(item.priority) }]}>{item.priority}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20', borderColor: getStatusColor(item.status) }]}>
-                      <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status.replace('_', ' ')}</Text>
-                    </View>
-                  </View>
-                </View>
+            {complaints.map(item => {
+              const isEmergency = Boolean(item.is_emergency);
+              const isCritical = Boolean(item.is_critical) && !isEmergency;
+              const readableLocation = formatReadableLocation(item.address, item.location);
+              const dateLabel = formatDate(item.createdAt || item.created_at);
 
-                {/* Citizen Info Header */}
-                <View style={styles.cardCitizenRow}>
-                  <Avatar
-                    name={item.citizen?.full_name || item.citizen?.name || 'Citizen'}
-                    imageUri={item.citizen?.profile_image}
-                    size={38}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.citizenName}>{item.citizen?.full_name || item.citizen?.name || 'Anonymous Citizen'}</Text>
-                    <Text style={styles.citizenContact}>{item.citizen?.email || item.citizen?.phone || 'No contact info'}</Text>
-                  </View>
-                </View>
-
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.cardCategory}>{item.category}</Text>
-
-                <View style={styles.cardMetaRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 }}>
-                    <MapPin size={13} color={Colors.secondaryText} />
-                    <Text style={styles.cardAddress} numberOfLines={1}>{item.address || item.location || 'Municipal Area'}</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Calendar size={12} color={Colors.secondaryText} />
-                    <Text style={styles.dateText}>{formatDate(item.createdAt || item.created_at)}</Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity 
-                  style={styles.cardActionBtn} 
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.mobCard, isEmergency && styles.mobCardEmergency]}
+                  activeOpacity={0.85}
                   onPress={() => openDetailModal(item.id)}
-                  activeOpacity={0.7}
                 >
-                  <Eye size={15} color="#FFF" />
-                  <Text style={styles.cardActionText}>VIEW REPORT & CONTROL</Text>
+                  {isEmergency ? (
+                    <View style={styles.mobEmergencyStrip}>
+                      <Siren size={13} color="#FFFFFF" />
+                      <Text style={styles.mobEmergencyStripText}>EMERGENCY REPORT</Text>
+                    </View>
+                  ) : isCritical ? (
+                    <View style={styles.mobCriticalStrip}>
+                      <AlertTriangle size={13} color={Colors.error} />
+                      <Text style={styles.mobCriticalStripText}>CRITICAL PRIORITY</Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.mobCardInner}>
+                    {/* Top Row: ID + Status + Priority */}
+                    <View style={styles.mobCardHeader}>
+                      <Text style={styles.mobReportNum}>{item.complaint_number || `#${item.id}`}</Text>
+                      <View style={styles.mobBadgesRow}>
+                        <View
+                          style={[
+                            styles.priorityBadge,
+                            {
+                              backgroundColor: getPriorityColor(item.priority) + '18',
+                              borderColor: getPriorityColor(item.priority) + '50',
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.priorityText, { color: getPriorityColor(item.priority) }]}>
+                            {item.priority}
+                          </Text>
+                        </View>
+                        <StatusBadge status={item.status} />
+                      </View>
+                    </View>
+
+                    {/* Title & Category */}
+                    <Text style={styles.mobCardTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <View style={styles.mobCategoryChip}>
+                      <Text style={styles.mobCategoryText}>{item.category || 'General'}</Text>
+                    </View>
+
+                    {/* Citizen Summary Row */}
+                    <View style={styles.mobCitizenRow}>
+                      <Avatar
+                        name={item.citizen?.full_name || item.citizen?.name || 'Citizen'}
+                        imageUri={item.citizen?.profile_image}
+                        size={34}
+                      />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.mobCitizenName} numberOfLines={1}>
+                          {item.citizen?.full_name || item.citizen?.name || 'Anonymous Citizen'}
+                        </Text>
+                        <Text style={styles.mobCitizenContact} numberOfLines={1}>
+                          {item.citizen?.email || item.citizen?.phone || 'No contact info'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Location & Date Footer */}
+                    <View style={styles.mobMetaFooter}>
+                      <View style={styles.mobLocationWrap}>
+                        <MapPin size={13} color={Colors.secondaryText} />
+                        <Text style={styles.mobAddressText} numberOfLines={1}>
+                          {readableLocation}
+                        </Text>
+                      </View>
+                      <View style={styles.mobDateWrap}>
+                        <Calendar size={12} color={Colors.secondaryText} />
+                        <Text style={styles.mobDateText}>{dateLabel}</Text>
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      style={[styles.mobCardActionBtn, isEmergency && { backgroundColor: Colors.error }]}
+                      onPress={() => openDetailModal(item.id)}
+                      activeOpacity={0.8}
+                    >
+                      <Eye size={16} color="#FFFFFF" />
+                      <Text style={styles.mobCardActionText}>View & Update Status</Text>
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
-              </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         )}
 
@@ -618,8 +715,11 @@ export default function AdminComplaints() {
                 <View style={styles.modalSectionCard}>
                   <View style={styles.modalHeaderRow}>
                     <Text style={styles.sectionHeading}>COMPLAINT DETAILS</Text>
-                    <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(activeComplaint.priority) + '20', borderColor: getPriorityColor(activeComplaint.priority) }]}>
-                      <Text style={[styles.priorityText, { color: getPriorityColor(activeComplaint.priority) }]}>{activeComplaint.priority}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View style={[styles.priorityBadge, { backgroundColor: getPriorityColor(activeComplaint.priority) + '20', borderColor: getPriorityColor(activeComplaint.priority) }]}>
+                        <Text style={[styles.priorityText, { color: getPriorityColor(activeComplaint.priority) }]}>{activeComplaint.priority}</Text>
+                      </View>
+                      <StatusBadge status={activeComplaint.status} />
                     </View>
                   </View>
 
@@ -629,7 +729,7 @@ export default function AdminComplaints() {
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
                     <MapPin size={14} color={Colors.primary} />
-                    <Text style={styles.modalLocationText}>{activeComplaint.address || activeComplaint.location || 'Municipal Location'}</Text>
+                    <Text style={styles.modalLocationText}>{formatReadableLocation(activeComplaint.address, activeComplaint.location)}</Text>
                   </View>
 
                   {/* Uploaded Image */}
@@ -666,17 +766,20 @@ export default function AdminComplaints() {
                   <Text style={styles.controlSubLabel}>Select new complaint status:</Text>
 
                   <View style={styles.statusChipsContainer}>
-                    {STATUSES.filter(s => s !== 'All').map(st => (
-                      <TouchableOpacity
-                        key={st}
-                        style={[styles.statusSelectChip, newStatus === st && styles.statusSelectChipActive]}
-                        onPress={() => setNewStatus(st)}
-                      >
-                        <Text style={[styles.statusSelectChipText, newStatus === st && { color: '#FFF' }]}>
-                          {st.replace('_', ' ')}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                    {STATUSES.filter(s => s !== 'All').map(st => {
+                      const statusMeta = getStatusPresentation(st);
+                      return (
+                        <TouchableOpacity
+                          key={st}
+                          style={[styles.statusSelectChip, !isDesktop && styles.mobStatusSelectChip, newStatus === st && styles.statusSelectChipActive]}
+                          onPress={() => setNewStatus(st)}
+                        >
+                          <Text style={[styles.statusSelectChipText, !isDesktop && { fontFamily: Typography.semiBold, fontSize: 12 }, newStatus === st && { color: '#FFF' }]}>
+                            {statusMeta.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
 
                   <Text style={styles.controlSubLabel}>Admin Remarks (Sent to citizen via notification):</Text>
@@ -1384,5 +1487,206 @@ const getStyles = (Colors: any) => StyleSheet.create({
     fontWeight: '900',
     color: '#FFF',
     letterSpacing: 0.5,
+  },
+  /* Mobile Enhancements */
+  mobHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+    gap: 10,
+  },
+  mobTitle: {
+    fontFamily: Typography.bold,
+    fontSize: 21,
+    letterSpacing: -0.3,
+  },
+  mobSubtitle: {
+    fontFamily: Typography.regular,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  mobRefreshBtn: {
+    minHeight: 40,
+    borderRadius: Radius.md,
+    ...Shadows.subtle,
+  },
+  mobSearchBarRow: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  mobSearchContainer: {
+    flex: undefined,
+    width: '100%',
+    height: 44,
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+  },
+  mobFilterActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mobFilterToggleBtn: {
+    flex: 1,
+    justifyContent: 'center',
+    height: 42,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+  },
+  mobResetBtn: {
+    height: 42,
+    borderRadius: Radius.md,
+  },
+  mobCard: {
+    backgroundColor: Colors.card,
+    borderRadius: Radius.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+    ...Shadows.card,
+  },
+  mobCardEmergency: {
+    borderColor: Colors.error,
+  },
+  mobEmergencyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.error,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  mobEmergencyStripText: {
+    fontFamily: Typography.bold,
+    fontSize: 11,
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  mobCriticalStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(198, 40, 40, 0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(198, 40, 40, 0.20)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  mobCriticalStripText: {
+    fontFamily: Typography.bold,
+    fontSize: 11,
+    color: Colors.error,
+    letterSpacing: 0.3,
+  },
+  mobCardInner: {
+    padding: 14,
+    gap: 10,
+  },
+  mobCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mobReportNum: {
+    fontFamily: Typography.bold,
+    fontSize: 13,
+    color: Colors.text,
+  },
+  mobBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  mobCardTitle: {
+    fontFamily: Typography.semiBold,
+    fontSize: 15,
+    color: Colors.text,
+    lineHeight: 21,
+  },
+  mobCategoryChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(29, 78, 216, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  mobCategoryText: {
+    fontFamily: Typography.semiBold,
+    fontSize: 11,
+    color: Colors.primary,
+  },
+  mobCitizenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
+    padding: 10,
+  },
+  mobCitizenName: {
+    fontFamily: Typography.semiBold,
+    fontSize: 13,
+    color: Colors.text,
+  },
+  mobCitizenContact: {
+    fontFamily: Typography.regular,
+    fontSize: 11,
+    color: Colors.secondaryText,
+    marginTop: 1,
+  },
+  mobMetaFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  mobLocationWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+    minWidth: 0,
+  },
+  mobAddressText: {
+    fontFamily: Typography.regular,
+    fontSize: 12,
+    color: Colors.secondaryText,
+    flex: 1,
+  },
+  mobDateWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  mobDateText: {
+    fontFamily: Typography.medium,
+    fontSize: 11,
+    color: Colors.secondaryText,
+  },
+  mobCardActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.primary,
+    minHeight: 44,
+    borderRadius: Radius.md,
+    marginTop: 2,
+  },
+  mobCardActionText: {
+    fontFamily: Typography.semiBold,
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  mobStatusSelectChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minHeight: 38,
+    borderRadius: Radius.md,
+    justifyContent: 'center',
   },
 });

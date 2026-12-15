@@ -1,11 +1,14 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl, Platform } from 'react-native';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { adminService, AdminUser } from '../../services/adminService';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Search, User as UserIcon, Calendar, Phone, Mail, ShieldAlert } from 'lucide-react-native';
+import { Radius, Shadows, Typography } from '../../constants/theme';
+import WebAdminShell from '../../components/web/admin/WebAdminShell';
+import { WebAdminUsersView } from '../../components/web/admin/WebAdminPeopleViews';
 
 export default function AdminUsers() {
   const { colors: Colors } = useTheme();
@@ -68,11 +71,31 @@ export default function AdminUsers() {
     }
   };
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminUsersView
+          users={users}
+          loading={loading}
+          error={error}
+          searchInput={searchInput}
+          setSearchInput={setSearchInput}
+          onSearchSubmit={handleSearch}
+          filter={filter}
+          setFilter={setFilter}
+          onRefresh={onRefresh}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/dashboard'))} style={styles.backBtn}>
           <ArrowLeft size={24} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Citizens Directory</Text>
@@ -153,7 +176,7 @@ export default function AdminUsers() {
                     <View style={styles.roleRow}>
                       <Text style={[
                         styles.roleText,
-                        item.role === 'ADMIN' ? styles.roleAdmin : styles.roleCitizen
+                        item.role?.toLowerCase() === 'admin' ? styles.roleAdmin : styles.roleCitizen
                       ]}>
                         {item.role}
                       </Text>
@@ -200,57 +223,59 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     height: 60,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: Radius.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontFamily: Typography.bold,
+    fontSize: 19,
     color: Colors.text,
   },
   searchSection: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 12,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.card,
-    borderRadius: 12,
+    backgroundColor: Colors.background,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 12,
-    height: 46,
+    height: 44,
   },
   searchIcon: {
     marginRight: 8,
   },
   searchInput: {
     flex: 1,
+    fontFamily: Typography.regular,
     color: Colors.text,
     fontSize: 14,
-    fontWeight: '600',
   },
   searchBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     backgroundColor: Colors.primary,
-    borderRadius: 8,
+    borderRadius: Radius.sm,
   },
   searchBtnText: {
+    fontFamily: Typography.semiBold,
     color: '#ffffff',
-    fontWeight: '700',
     fontSize: 12,
   },
   filterScroll: {
@@ -258,35 +283,38 @@ const getStyles = (Colors: any) => StyleSheet.create({
     gap: 8,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: Colors.secondaryCard,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.background,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   filterChipActive: {
-    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+    backgroundColor: Colors.primary,
     borderColor: Colors.primary,
   },
   filterChipText: {
+    fontFamily: Typography.medium,
     fontSize: 12,
     color: Colors.secondaryText,
-    fontWeight: '600',
   },
   filterChipTextActive: {
-    color: Colors.primaryLight,
+    fontFamily: Typography.semiBold,
+    color: '#FFFFFF',
   },
   scrollContent: {
-    padding: 20,
+    padding: 16,
+    paddingBottom: 32,
     gap: 12,
   },
   userCard: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
+    borderRadius: Radius.card,
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 16,
+    ...Shadows.card,
   },
   cardHeader: {
     flexDirection: 'row',

@@ -7,17 +7,17 @@ import { useTheme } from '../context/ThemeContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import ErrorMessage from '../components/ErrorMessage';
+import CivicCareLogo from '../components/CivicCareLogo';
 import { useRouter } from 'expo-router';
-import { MapPin, Sparkles } from 'lucide-react-native';
 import { handleApiError } from '../services/api';
 
 export default function Login() {
-  const { colors: Colors } = useTheme();
+  const { colors: Colors, theme } = useTheme();
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
-  const isMobileApp = Platform.OS !== 'web';
   const isDesktopWeb = isWeb && width >= 768;
+  const isMobileApp = !isDesktopWeb;
   const styles = React.useMemo(() => getStyles(Colors, isDesktopWeb, isMobileApp), [Colors, isDesktopWeb, isMobileApp]);
 
   const [email, setEmail] = useState('');
@@ -66,7 +66,6 @@ export default function Login() {
 
     setLoading(true);
     try {
-      console.log('[LOGIN] Attempting login to API:', require('../constants/config').Config.API_URL);
       const user = await login(email.trim().toLowerCase(), password);
       if (user?.role === 'admin') {
         router.replace('/admin/dashboard');
@@ -75,7 +74,6 @@ export default function Login() {
       }
     } catch (err) {
       const errorMsg = handleApiError(err);
-      console.error('[LOGIN ERROR]', errorMsg);
       setGeneralError(errorMsg);
     } finally {
       setLoading(false);
@@ -90,27 +88,25 @@ export default function Login() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           
-          {/* Header Brand */}
+          {/* Header Brand — A1 Classic Logo */}
           <View style={styles.brandContainer}>
-            <View style={styles.logoBg}>
-              <MapPin size={32} color="#ffffff" />
-              <View style={styles.sparkle}>
-                <Sparkles size={16} color="#FACC15" />
-              </View>
-            </View>
-            <Text style={styles.title}>CivicCare</Text>
-            <Text style={styles.subtitle}>Smart AI-Powered Civic Complaint Management</Text>
+            <CivicCareLogo
+              size={isDesktopWeb ? 64 : 52}
+              layout="vertical"
+              showWordmark={true}
+              showTagline={true}
+            />
           </View>
 
           {/* Form Content */}
           <View style={styles.formContainer}>
-            <Text style={styles.formHeader}>{t('Welcome')}</Text>
+            <Text style={styles.formHeader}>{t('Welcome') || 'Sign In'}</Text>
             
             {generalError ? <ErrorMessage message={generalError} /> : null}
 
             <Input 
               label={t('Email')}
-              placeholder="e.g. siva@example.com"
+              placeholder="e.g. citizen@example.com"
               keyboardType="email-address"
               autoCapitalize="none"
               value={email}
@@ -171,89 +167,47 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: isDesktop ? 0 : isMobile ? 16 : 20,
-    paddingVertical: 32,
+    paddingHorizontal: isDesktop ? 0 : 20,
+    paddingVertical: 28,
   },
   brandContainer: {
     alignItems: 'center',
-    marginBottom: isDesktop ? 32 : isMobile ? 24 : 28,
-  },
-  logoBg: {
-    width: isDesktop ? 80 : isMobile ? 56 : 64,
-    height: isDesktop ? 80 : isMobile ? 56 : 64,
-    borderRadius: isDesktop ? 24 : isMobile ? 16 : 20,
-    backgroundColor: Colors.primary || '#2563EB',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    marginBottom: isDesktop ? 16 : isMobile ? 10 : 12,
-    shadowColor: Colors.primary || '#2563EB',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  sparkle: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    backgroundColor: Colors.surface || '#1E293B',
-    borderRadius: 10,
-    padding: 2,
-  },
-  title: {
-    fontSize: isDesktop ? 32 : isMobile ? 24 : 28,
-    fontWeight: '900',
-    color: Colors.text,
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: isDesktop ? 14 : isMobile ? 12 : 13,
-    fontWeight: '500',
-    color: Colors.secondaryText,
-    textAlign: 'center',
-    marginTop: 4,
-    paddingHorizontal: 16,
+    marginBottom: isDesktop ? 28 : 20,
   },
   formContainer: {
     width: '100%',
-    maxWidth: isDesktop ? 500 : isMobile ? '100%' : 460,
+    maxWidth: isDesktop ? 460 : '100%',
     alignSelf: 'center',
-    backgroundColor: isMobile ? 'transparent' : Colors.card,
-    borderRadius: isMobile ? 0 : 24,
-    borderWidth: isMobile ? 0 : 1,
-    borderColor: isMobile ? 'transparent' : Colors.border,
-    padding: isDesktop ? 32 : isMobile ? 8 : 24,
-    shadowColor: isMobile ? 'transparent' : '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: isMobile ? 0 : 0.1,
-    shadowRadius: isMobile ? 0 : 16,
-    elevation: isMobile ? 0 : 4,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: isDesktop ? 32 : 20,
   },
   formHeader: {
-    fontSize: isDesktop ? 24 : isMobile ? 20 : 22,
+    fontSize: isDesktop ? 22 : 20,
     fontWeight: '800',
     color: Colors.text,
-    marginBottom: isDesktop ? 24 : isMobile ? 16 : 20,
+    marginBottom: 20,
     textAlign: 'center',
+    letterSpacing: -0.3,
   },
   forgotBtn: {
     alignSelf: 'flex-end',
-    marginBottom: isDesktop ? 24 : isMobile ? 16 : 20,
+    marginBottom: 20,
     marginTop: -4,
     paddingVertical: 4,
   },
   forgotText: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#2563EB',
+    color: Colors.primaryLight,
   },
   signInBtn: {
     width: '100%',
-    height: isDesktop ? 56 : isMobile ? 48 : 52,
-    backgroundColor: '#2563EB',
-    borderRadius: isDesktop ? 16 : isMobile ? 12 : 14,
-    marginBottom: isDesktop ? 24 : isMobile ? 16 : 20,
+    height: 48,
+    borderRadius: 10,
+    marginBottom: 20,
   },
   signUpContainer: {
     flexDirection: 'row',
@@ -261,12 +215,12 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
     alignItems: 'center',
   },
   signUpText: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
-    color: '#64748B',
+    fontSize: 13,
+    color: Colors.secondaryText,
   },
   signUpLink: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#2563EB',
+    color: Colors.primaryLight,
   },
 });

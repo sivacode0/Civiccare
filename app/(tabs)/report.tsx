@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Image, Modal, ActivityIndicator, useWindowDimensions, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ScreenContainer from '../../components/ScreenContainer';
@@ -14,6 +14,8 @@ import ErrorMessage from '../../components/ErrorMessage';
 import { CIVIC_CATEGORIES, ComplaintPriority } from '../../types/complaint';
 import { complaintService } from '../../services/complaintService';
 import { handleApiError } from '../../services/api';
+import WebReportView from '../../components/web/WebReportView';
+import * as Clipboard from 'expo-clipboard';
 import { 
   Camera, 
   Image as ImageIcon, 
@@ -22,7 +24,9 @@ import {
   MapPin, 
   Navigation,
   Trash2,
-  RotateCcw
+  RotateCcw,
+  Copy,
+  ShieldAlert
 } from 'lucide-react-native';
 import { MotiView } from 'moti';
 
@@ -57,9 +61,16 @@ export default function ReportComplaint() {
   // UI States
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
   const [priorityModalVisible, setPriorityModalVisible] = useState(false);
+  const [anonymousSuccessVisible, setAnonymousSuccessVisible] = useState(false);
+  const [anonymousRefNumber, setAnonymousRefNumber] = useState('');
+  const [anonymousToken, setAnonymousToken] = useState('');
+  const [hasCopiedKey, setHasCopiedKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
   const [error, setError] = useState('');
+  const submittingRef = useRef(false);
+  const draftKeyRef = useRef<string | null>(null);
+  const draftFingerprintRef = useRef('');
 
   // Field Validations
   const [titleError, setTitleError] = useState('');
@@ -96,8 +107,10 @@ export default function ReportComplaint() {
         if (geocode && geocode.length > 0) {
           const item = geocode[0];
           const parts = [
-            item.name || item.streetNumber ? `${item.streetNumber || ''} ${item.street || item.name || ''}`.trim() : null,
-            item.district || item.subregion,
+            item.name,
+            item.street,
+            item.subregion,
+            item.district,
             item.city,
             item.region,
             item.postalCode,
@@ -121,30 +134,49 @@ export default function ReportComplaint() {
     }
   };
 
+  const handleImageSelected = (selectedUri: string) => {
+    setImageUri(selectedUri);
+  };
+
   // Image Picking
   const pickImageFromGallery = async () => {
     setError('');
 
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      alert('Media library permissions are required to select photos.');
-      return;
+    if (Platform.OS !== 'web') {
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permissionResult.granted) {
+        alert('Media library permissions are required to select photos.');
+        return;
+      }
     }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-    });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: Platform.OS !== 'web',
+        quality: 0.8,
+      });
 
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      const selectedUri = result.assets[0].uri;
-      setImageUri(selectedUri);
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
+          setError('Selected image exceeds the 10MB maximum limit. Please choose a smaller photo.');
+          return;
+        }
+        handleImageSelected(asset.uri);
+      }
+    } catch (err: any) {
+      console.warn('[IMAGE PICKER] Failed to pick image:', err);
+      setError('Failed to open image picker. Please try again.');
     }
   };
 
   const takePhoto = async () => {
     setError('');
+
+    if (Platform.OS === 'web') {
+      return pickImageFromGallery();
+    }
 
     const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissionResult.granted) {
@@ -152,14 +184,23 @@ export default function ReportComplaint() {
       return;
     }
 
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 0.8,
-    });
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        quality: 0.8,
+      });
 
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      const selectedUri = result.assets[0].uri;
-      setImageUri(selectedUri);
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
+          setError('Captured photo exceeds the 10MB limit.');
+          return;
+        }
+        handleImageSelected(asset.uri);
+      }
+    } catch (err: any) {
+      console.warn('[CAMERA] Failed to capture photo:', err);
+      setError('Failed to capture photo. Please select from gallery.');
     }
   };
 
@@ -191,6 +232,7 @@ export default function ReportComplaint() {
   };
 
   const handleSubmit = async () => {
+    if (loading || submittingRef.current) return;
     setError('');
     if (!validate()) return;
     if (!user) {
@@ -198,20 +240,26 @@ export default function ReportComplaint() {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
+      const fingerprint = JSON.stringify([user.id, title.trim(), description.trim(), category, location.trim(), priority, anonymous, imageUri || '']);
+      if (!draftKeyRef.current || draftFingerprintRef.current !== fingerprint) {
+        draftKeyRef.current = `sub-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`;
+        draftFingerprintRef.current = fingerprint;
+      }
+
       let finalImageUri = imageUri;
       if (imageUri) {
         try {
           finalImageUri = await complaintService.uploadComplaintImage(imageUri);
         } catch (uploadErr: any) {
           setError(`Image upload failed: ${uploadErr.message}`);
-          setLoading(false);
           return;
         }
       }
 
-      await complaintService.createComplaint({
+      const created = await complaintService.createComplaint({
         title: title.trim(),
         description: description.trim(),
         category,
@@ -222,16 +270,89 @@ export default function ReportComplaint() {
         anonymous,
         imageUri: finalImageUri || undefined,
         userId: user.id,
+        idempotency_key: draftKeyRef.current,
       });
+      draftKeyRef.current = null;
+      draftFingerprintRef.current = '';
 
-      alert('Complaint submitted successfully!');
-      router.replace('/history');
+      if (anonymous && created.tracking_token && created.complaint_number) {
+        await complaintService.saveAnonymousRecord({
+          complaint_number: created.complaint_number,
+          tracking_token: created.tracking_token,
+          title: title.trim(),
+          category,
+          createdAt: new Date().toISOString(),
+        });
+        setAnonymousRefNumber(created.complaint_number);
+        setAnonymousToken(created.tracking_token);
+        setHasCopiedKey(false);
+        setAnonymousSuccessVisible(true);
+      } else {
+        alert('Complaint submitted successfully!');
+        router.replace('/(tabs)/history');
+      }
     } catch (err) {
       setError(handleApiError(err));
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
+
+  if (Platform.OS === 'web') {
+    return (
+      <WebReportView
+        t={t}
+        Colors={Colors}
+        router={router}
+        title={title}
+        setTitle={setTitle}
+        titleError={titleError}
+        clearTitleError={() => setTitleError('')}
+        description={description}
+        setDescription={setDescription}
+        descriptionError={descriptionError}
+        clearDescriptionError={() => setDescriptionError('')}
+        category={category}
+        setCategory={setCategory}
+        priority={priority}
+        setPriority={setPriority}
+        location={location}
+        setLocation={setLocation}
+        locationError={locationError}
+        clearLocationError={() => setLocationError('')}
+        latitude={latitude}
+        longitude={longitude}
+        locationLoading={locationLoading}
+        handleGetCurrentLocation={handleGetCurrentLocation}
+        imageUri={imageUri}
+        setImageUri={setImageUri}
+        pickImageFromGallery={pickImageFromGallery}
+        takePhoto={takePhoto}
+        anonymous={anonymous}
+        setAnonymous={setAnonymous}
+        loading={loading}
+        error={error}
+        handleSubmit={handleSubmit}
+        categoryModalVisible={categoryModalVisible}
+        setCategoryModalVisible={setCategoryModalVisible}
+        priorityModalVisible={priorityModalVisible}
+        setPriorityModalVisible={setPriorityModalVisible}
+        anonymousSuccessVisible={anonymousSuccessVisible}
+        anonymousRefNumber={anonymousRefNumber}
+        anonymousToken={anonymousToken}
+        copiedToast={hasCopiedKey}
+        copyRefAndToken={async () => {
+          await Clipboard.setStringAsync(`Complaint Ref: ${anonymousRefNumber}\nTracking Key: ${anonymousToken}`);
+          setHasCopiedKey(true);
+        }}
+        onCloseAnonymousSuccess={() => {
+          setAnonymousSuccessVisible(false);
+          router.replace('/(tabs)/history');
+        }}
+      />
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -421,6 +542,7 @@ export default function ReportComplaint() {
                 title={t('SubmitComplaint')} 
                 onPress={handleSubmit} 
                 loading={loading}
+                disabled={loading}
                 style={styles.submitBtn}
               />
             </MotiView>
@@ -465,6 +587,64 @@ export default function ReportComplaint() {
               </TouchableOpacity>
             ))}
             <Button title={t('Cancel')} onPress={() => setPriorityModalVisible(false)} variant="secondary" style={styles.modalCloseBtn} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Anonymous Report Tracking Key Confirmation Modal */}
+      <Modal visible={anonymousSuccessVisible} transparent animationType="fade" onRequestClose={() => { setAnonymousSuccessVisible(false); router.replace('/(tabs)/history'); }}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 500 }]}>
+            <View style={{ alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary + '1A', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+                <ShieldAlert size={28} color={Colors.primary} />
+              </View>
+              <Text style={styles.modalTitle}>Anonymous Report Submitted</Text>
+              <Text style={{ fontSize: 13, color: Colors.secondaryText, textAlign: 'center', marginTop: 4, lineHeight: 18 }}>
+                Your identity was not recorded with this report. A secure tracking key has been stored on this device so you can monitor progress in your History tab.
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: Colors.background, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: Colors.border, marginBottom: 16 }}>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: Colors.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+                Complaint Reference #
+              </Text>
+              <Text style={{ fontSize: 18, fontWeight: '800', color: Colors.primary, marginBottom: 12 }}>
+                {anonymousRefNumber}
+              </Text>
+
+              <Text style={{ fontSize: 11, fontWeight: '700', color: Colors.secondaryText, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+                Private Tracking Key
+              </Text>
+              <Text style={{ fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', color: Colors.text, backgroundColor: Colors.card, padding: 8, borderRadius: 6, borderWidth: 1, borderColor: Colors.border }} numberOfLines={2} selectable>
+                {anonymousToken}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+              <TouchableOpacity
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card }}
+                onPress={async () => {
+                  await Clipboard.setStringAsync(`Complaint Ref: ${anonymousRefNumber}\nTracking Key: ${anonymousToken}`);
+                  setHasCopiedKey(true);
+                }}
+                activeOpacity={0.7}
+              >
+                <Copy size={16} color={hasCopiedKey ? Colors.success : Colors.text} />
+                <Text style={{ fontSize: 14, fontWeight: '600', color: hasCopiedKey ? Colors.success : Colors.text }}>
+                  {hasCopiedKey ? 'Copied to Clipboard!' : 'Copy Key'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Button
+              title="View in History"
+              onPress={() => {
+                setAnonymousSuccessVisible(false);
+                router.replace('/(tabs)/history');
+              }}
+              style={{ marginTop: 8 }}
+            />
           </View>
         </View>
       </Modal>

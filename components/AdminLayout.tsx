@@ -10,14 +10,20 @@ import {
   Bell, 
   TrendingUp, 
   LogOut,
-  ShieldCheck,
   Menu,
   X,
-  ChevronRight
+  ChevronRight,
+  Volume2,
+  VolumeX,
+  UserCheck,
+  UserCircle,
+  Settings as SettingsIcon
 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useAdminAlerts } from '../context/AdminAlertContext';
+import CivicCareLogo from './CivicCareLogo';
+import { Radius, Shadows, Typography } from '../constants/theme';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -29,8 +35,8 @@ interface AdminLayoutProps {
 
 export default function AdminLayout({
   children,
-  title = 'ADMIN COMMAND CENTER',
-  subtitle = 'Municipal Management & Security',
+  title = 'ADMIN PORTAL',
+  subtitle = 'Municipal Operations & Oversight',
   showBackButton = false,
   onBackPress,
 }: AdminLayoutProps) {
@@ -49,19 +55,38 @@ export default function AdminLayout({
     { label: 'Citizens', route: '/admin/citizens', icon: Users },
     { label: 'Complaints', route: '/admin/complaints', icon: FileText },
     { label: 'Critical Incidents', route: '/admin/critical-incidents', icon: AlertOctagon, badge: unacknowledgedIncidents.length },
-    { label: 'Notifications', route: '/admin/notifications', icon: Bell },
+    { label: 'Notifications', route: '/(tabs)/notifications', icon: Bell },
     { label: 'Analytics', route: '/admin/analytics', icon: TrendingUp },
+  ];
+
+  const mobileNavItems = [
+    { label: 'Dashboard', route: '/admin/dashboard', icon: LayoutDashboard },
+    { label: 'Complaints', route: '/admin/complaints', icon: FileText },
+    { label: 'Critical Incidents', route: '/admin/critical-incidents', icon: AlertOctagon, badge: unacknowledgedIncidents.length },
+    { label: 'Citizens', route: '/admin/citizens', icon: Users },
+    { label: 'Users', route: '/admin/users', icon: UserCheck },
+    { label: 'Analytics', route: '/admin/analytics', icon: TrendingUp },
+    { label: 'Notifications', route: '/(tabs)/notifications', icon: Bell },
+    { label: 'Profile', route: '/(tabs)/profile', icon: UserCircle },
+    { label: 'Settings', route: '/settings', icon: SettingsIcon },
   ];
 
   const isActive = (route: string) => {
     if (route === '/admin/citizens' && pathname.startsWith('/admin/citizens')) return true;
+    if (route === '/admin/users' && (pathname === '/admin/users' || pathname.startsWith('/admin/user/'))) return true;
     if (route === '/admin/complaints' && pathname.startsWith('/admin/complaints')) return true;
+    if (route === '/(tabs)/notifications' && (pathname === '/notifications' || pathname === '/(tabs)/notifications')) return true;
+    if (route === '/(tabs)/profile' && (pathname === '/profile' || pathname === '/(tabs)/profile')) return true;
     return pathname === route;
   };
 
   const handleNavPress = (route: string) => {
+    const alreadyOnRoute = isActive(route);
     setMobileMenuOpen(false);
-    router.push(route as any);
+    if (alreadyOnRoute) return;
+    setTimeout(() => {
+      router.push(route as any);
+    }, 60);
   };
 
   return (
@@ -70,16 +95,23 @@ export default function AdminLayout({
       {unacknowledgedIncidents.length > 0 && (
         <View style={styles.topEmergencyBanner}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-            <AlertOctagon size={18} color="#FFFFFF" />
+            <AlertOctagon size={16} color="#FFFFFF" />
             <Text style={styles.topBannerTitle} numberOfLines={1}>
-              🚨 CRITICAL ALERT ({unacknowledgedIncidents.length} ACTIVE)
+              CRITICAL ALERT ({unacknowledgedIncidents.length} ACTIVE)
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <TouchableOpacity style={styles.audioToggleBtn} onPress={enableAudio}>
-              <Text style={styles.audioToggleText}>
-                {audioEnabled ? '🔊 ON' : '🔇 Enable'}
-              </Text>
+            <TouchableOpacity style={styles.audioToggleBtn} onPress={enableAudio} activeOpacity={0.75}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {audioEnabled ? (
+                  <Volume2 size={13} color="#FFFFFF" />
+                ) : (
+                  <VolumeX size={13} color="#FFFFFF" />
+                )}
+                <Text style={styles.audioToggleText}>
+                  {audioEnabled ? 'Audio ON' : 'Muted'}
+                </Text>
+              </View>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.viewIncidentBtn}
@@ -91,7 +123,7 @@ export default function AdminLayout({
         </View>
       )}
 
-      {/* Mobile Command Top Header */}
+      {/* Mobile Top Header */}
       {!isDesktop && (
         <View style={styles.mobileHeader}>
           <TouchableOpacity
@@ -100,20 +132,28 @@ export default function AdminLayout({
             accessibilityLabel="Open Admin Navigation Menu"
             activeOpacity={0.7}
           >
-            <Menu size={22} color={Colors.text} />
+            <Menu size={24} color={Colors.text} />
           </TouchableOpacity>
 
-          <View style={styles.mobileBrandRow}>
-            <ShieldCheck size={22} color={Colors.primaryLight} />
-            <Text style={styles.mobileBrandText}>CivicCare Admin</Text>
-          </View>
+          <CivicCareLogo size={30} wordmarkFontSize={19} showWordmark={true} />
 
           <TouchableOpacity
-            style={styles.mobileAudioIconBtn}
+            style={[
+              styles.mobileAudioIconBtn,
+              {
+                borderColor: audioEnabled ? 'rgba(21, 128, 61, 0.25)' : Colors.border,
+                backgroundColor: audioEnabled ? 'rgba(21, 128, 61, 0.08)' : Colors.background,
+              },
+            ]}
             onPress={enableAudio}
+            accessibilityLabel={audioEnabled ? 'Emergency audio enabled' : 'Enable emergency audio'}
             activeOpacity={0.7}
           >
-            <Text style={{ fontSize: 16 }}>{audioEnabled ? '🔊' : '🔇'}</Text>
+            {audioEnabled ? (
+              <Volume2 size={20} color={Colors.success} />
+            ) : (
+              <VolumeX size={20} color={Colors.error} />
+            )}
           </TouchableOpacity>
         </View>
       )}
@@ -127,31 +167,24 @@ export default function AdminLayout({
           onRequestClose={() => setMobileMenuOpen(false)}
         >
           <View style={styles.drawerOverlay}>
-            <TouchableOpacity 
-              style={styles.drawerBackdrop} 
-              activeOpacity={1} 
-              onPress={() => setMobileMenuOpen(false)} 
-            />
             <View style={styles.drawerContainer}>
               <View style={styles.drawerHeader}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <ShieldCheck size={26} color={Colors.primaryLight} />
-                  <View>
-                    <Text style={styles.drawerBrand}>CivicCare</Text>
-                    <Text style={styles.drawerSubBrand}>Admin Command Center</Text>
-                  </View>
+                <View>
+                  <Text style={styles.drawerHeaderTitle}>Admin Menu</Text>
+                  <Text style={styles.drawerHeaderSubtitle}>Municipal Operations</Text>
                 </View>
                 <TouchableOpacity 
                   style={styles.drawerCloseBtn} 
                   onPress={() => setMobileMenuOpen(false)}
+                  accessibilityLabel="Close Admin Navigation Menu"
                   activeOpacity={0.7}
                 >
-                  <X size={22} color={Colors.text} />
+                  <X size={20} color={Colors.text} />
                 </TouchableOpacity>
               </View>
 
               <ScrollView style={styles.drawerBody} contentContainerStyle={{ gap: 6 }}>
-                {navItems.map((item) => {
+                {mobileNavItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.route);
                   return (
@@ -159,10 +192,15 @@ export default function AdminLayout({
                       key={item.route}
                       style={[styles.drawerNavItem, active && styles.drawerNavItemActive]}
                       onPress={() => handleNavPress(item.route)}
-                      activeOpacity={0.7}
+                      activeOpacity={0.75}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                        <Icon size={20} color={active ? Colors.primaryLight : Colors.secondaryText} />
+                        <View style={[styles.drawerActiveBar, { backgroundColor: active ? Colors.primary : 'transparent' }]} />
+                        <Icon
+                          size={20}
+                          strokeWidth={active ? 2.2 : 1.85}
+                          color={active ? Colors.primary : Colors.secondaryText}
+                        />
                         <Text style={[styles.drawerNavText, active && styles.drawerNavTextActive]}>
                           {item.label}
                         </Text>
@@ -172,7 +210,7 @@ export default function AdminLayout({
                           <Text style={styles.drawerBadgeText}>{item.badge}</Text>
                         </View>
                       ) : (
-                        <ChevronRight size={16} color={Colors.secondaryText} />
+                        <ChevronRight size={16} color={active ? Colors.primary : Colors.secondaryText} />
                       )}
                     </TouchableOpacity>
                   );
@@ -180,12 +218,17 @@ export default function AdminLayout({
               </ScrollView>
 
               <View style={styles.drawerFooter}>
-                <TouchableOpacity style={styles.drawerLogoutBtn} onPress={logout} activeOpacity={0.7}>
+                <TouchableOpacity style={styles.drawerLogoutBtn} onPress={logout} activeOpacity={0.75}>
                   <LogOut size={18} color={Colors.error} />
                   <Text style={styles.drawerLogoutText}>Sign Out</Text>
                 </TouchableOpacity>
               </View>
             </View>
+            <TouchableOpacity 
+              style={styles.drawerBackdrop} 
+              activeOpacity={1} 
+              onPress={() => setMobileMenuOpen(false)} 
+            />
           </View>
         </Modal>
       )}
@@ -195,11 +238,7 @@ export default function AdminLayout({
         {isDesktop && (
           <View style={styles.sidebar}>
             <View style={styles.sidebarHeader}>
-              <ShieldCheck size={28} color={Colors.primaryLight} />
-              <View>
-                <Text style={styles.sidebarBrand}>CivicCare</Text>
-                <Text style={styles.sidebarSubBrand}>Admin Portal</Text>
-              </View>
+              <CivicCareLogo size={32} showWordmark={true} showTagline={true} />
             </View>
 
             <View style={styles.navGroup}>
@@ -213,7 +252,7 @@ export default function AdminLayout({
                     onPress={() => router.push(item.route as any)}
                     activeOpacity={0.7}
                   >
-                    <Icon size={18} color={active ? Colors.primaryLight : Colors.secondaryText} />
+                    <Icon size={17} color={active ? Colors.primaryLight : Colors.secondaryText} />
                     <Text style={[styles.navItemText, active && styles.navItemTextActive]}>
                       {item.label}
                     </Text>
@@ -229,7 +268,7 @@ export default function AdminLayout({
 
             <View style={styles.sidebarFooter}>
               <TouchableOpacity style={styles.logoutBtn} onPress={logout} activeOpacity={0.7}>
-                <LogOut size={18} color={Colors.error} />
+                <LogOut size={16} color={Colors.error} />
                 <Text style={styles.logoutText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
@@ -255,14 +294,14 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flexDirection: 'row',
   },
   mobileHeader: {
-    height: 56,
-    backgroundColor: Colors.card,
+    height: 60,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     zIndex: 10,
   },
   hamburgerBtn: {
@@ -270,25 +309,15 @@ const getStyles = (Colors: any) => StyleSheet.create({
     height: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
-  },
-  mobileBrandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mobileBrandText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.text,
-    letterSpacing: -0.3,
+    borderRadius: Radius.md,
   },
   mobileAudioIconBtn: {
     width: 44,
     height: 44,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: Radius.md,
+    borderWidth: 1,
   },
   drawerOverlay: {
     flex: 1,
@@ -296,15 +325,18 @@ const getStyles = (Colors: any) => StyleSheet.create({
   },
   drawerBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(16, 24, 40, 0.45)',
   },
   drawerContainer: {
     width: 280,
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.surface,
     borderRightWidth: 1,
     borderRightColor: Colors.border,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 20,
     justifyContent: 'space-between',
+    ...Shadows.card,
   },
   drawerHeader: {
     flexDirection: 'row',
@@ -313,24 +345,26 @@ const getStyles = (Colors: any) => StyleSheet.create({
     paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  drawerBrand: {
-    fontSize: 18,
-    fontWeight: '900',
+  drawerHeaderTitle: {
+    fontFamily: Typography.bold,
+    fontSize: 17,
     color: Colors.text,
   },
-  drawerSubBrand: {
-    fontSize: 11,
+  drawerHeaderSubtitle: {
+    fontFamily: Typography.regular,
+    fontSize: 12,
     color: Colors.secondaryText,
-    fontWeight: '600',
+    marginTop: 2,
   },
   drawerCloseBtn: {
     width: 40,
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
   },
   drawerBody: {
     flex: 1,
@@ -339,33 +373,38 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     minHeight: 48,
   },
   drawerNavItemActive: {
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+    backgroundColor: 'rgba(29, 78, 216, 0.08)',
+  },
+  drawerActiveBar: {
+    width: 3,
+    height: 20,
+    borderRadius: 999,
   },
   drawerNavText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontFamily: Typography.medium,
+    fontSize: 14,
     color: Colors.secondaryText,
   },
   drawerNavTextActive: {
-    color: Colors.primaryLight,
-    fontWeight: '800',
+    fontFamily: Typography.semiBold,
+    color: Colors.primary,
   },
   drawerBadge: {
-    backgroundColor: '#DC2626',
+    backgroundColor: Colors.error,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   drawerBadgeText: {
+    fontFamily: Typography.bold,
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '800',
   },
   drawerFooter: {
     borderTopWidth: 1,
@@ -379,77 +418,63 @@ const getStyles = (Colors: any) => StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
+    borderRadius: Radius.md,
+    backgroundColor: 'rgba(198, 40, 40, 0.08)',
   },
   drawerLogoutText: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontFamily: Typography.semiBold,
+    fontSize: 14,
     color: Colors.error,
   },
   sidebar: {
     width: 240,
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.surface,
     borderRightWidth: 1,
     borderRightColor: Colors.border,
     padding: 20,
     justifyContent: 'space-between',
   },
   sidebarHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
     marginBottom: 28,
   },
-  sidebarBrand: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: Colors.text,
-    letterSpacing: -0.5,
-  },
-  sidebarSubBrand: {
-    fontSize: 12,
-    color: Colors.secondaryText,
-    fontWeight: '600',
-  },
   navGroup: {
-    gap: 6,
+    gap: 4,
     flex: 1,
   },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 8,
   },
   navItemActive: {
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+    backgroundColor: 'rgba(59, 130, 246, 0.08)',
   },
   navItemText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: Colors.secondaryText,
   },
   navItemTextActive: {
     color: Colors.primaryLight,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   sidebarFooter: {
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingTop: 16,
+    paddingTop: 14,
   },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
+    gap: 8,
+    paddingHorizontal: 10,
     paddingVertical: 8,
   },
   logoutText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.error,
   },
@@ -457,9 +482,9 @@ const getStyles = (Colors: any) => StyleSheet.create({
     flex: 1,
   },
   topEmergencyBanner: {
-    backgroundColor: '#DC2626',
+    backgroundColor: Colors.error,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -467,35 +492,34 @@ const getStyles = (Colors: any) => StyleSheet.create({
   },
   topBannerTitle: {
     color: '#FFFFFF',
-    fontWeight: '900',
-    fontSize: 13,
+    fontWeight: '800',
+    fontSize: 12,
     letterSpacing: 0.5,
   },
   audioToggleBtn: {
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    minHeight: 32,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    minHeight: 28,
     justifyContent: 'center',
   },
   audioToggleText: {
     color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 12,
+    fontWeight: '600',
+    fontSize: 11,
   },
   viewIncidentBtn: {
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    minHeight: 32,
+    paddingVertical: 4,
+    borderRadius: 4,
+    minHeight: 28,
     justifyContent: 'center',
   },
   viewIncidentBtnText: {
-    color: '#DC2626',
-    fontWeight: '800',
-    fontSize: 12,
+    color: Colors.error,
+    fontWeight: '700',
+    fontSize: 11,
   },
 });
-

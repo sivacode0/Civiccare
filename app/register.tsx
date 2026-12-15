@@ -7,6 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import ErrorMessage from '../components/ErrorMessage';
+import CivicCareLogo from '../components/CivicCareLogo';
 import { useRouter } from 'expo-router';
 import { handleApiError } from '../services/api';
 
@@ -15,8 +16,8 @@ export default function Register() {
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
-  const isMobileApp = Platform.OS !== 'web';
   const isDesktopWeb = isWeb && width >= 768;
+  const isMobileApp = !isDesktopWeb;
   const styles = React.useMemo(() => getStyles(Colors, isDesktopWeb, isMobileApp), [Colors, isDesktopWeb, isMobileApp]);
 
   const [name, setName] = useState('');
@@ -54,9 +55,13 @@ export default function Register() {
       setEmailError('Email address is required.');
       isValid = false;
     } else {
+      const emailLower = email.trim().toLowerCase();
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email.trim())) {
+      if (!emailRegex.test(emailLower)) {
         setEmailError('Please enter a valid email address.');
+        isValid = false;
+      } else if (!emailLower.endsWith('@gmail.com')) {
+        setEmailError('Citizen registration only accepts Google accounts ending in @gmail.com.');
         isValid = false;
       } else {
         setEmailError('');
@@ -82,7 +87,6 @@ export default function Register() {
       setPasswordError('Password is required.');
       isValid = false;
     } else {
-      // Must be at least 8 chars, contain 1 upper, 1 lower, 1 number, 1 special char
       const pwdRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
       if (!pwdRegex.test(password)) {
         setPasswordError('Password must contain at least 8 characters, 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character.');
@@ -139,9 +143,19 @@ export default function Register() {
       >
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           
+          {/* Header Brand */}
+          <View style={styles.brandContainer}>
+            <CivicCareLogo
+              size={isDesktopWeb ? 54 : 46}
+              layout="vertical"
+              showWordmark={true}
+              showTagline={true}
+            />
+          </View>
+
           <View style={styles.formContainer}>
             <Text style={styles.title}>Create Account</Text>
-            <Text style={styles.subtitle}>Register to start reporting civic issues</Text>
+            <Text style={styles.subtitle}>Register as a citizen to report and track civic issues</Text>
             
             {generalError ? <ErrorMessage message={generalError} /> : null}
 
@@ -155,8 +169,8 @@ export default function Register() {
             />
 
             <Input 
-              label="Email Address"
-              placeholder="e.g. siva@example.com"
+              label="Email Address (Gmail)"
+              placeholder="e.g. siva@gmail.com"
               keyboardType="email-address"
               autoCapitalize="none"
               value={email}
@@ -226,41 +240,41 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: isDesktop ? 0 : isMobile ? 16 : 24,
-    paddingVertical: 40,
+    paddingHorizontal: isDesktop ? 0 : 20,
+    paddingVertical: 28,
+  },
+  brandContainer: {
+    alignItems: 'center',
+    marginBottom: isDesktop ? 24 : 16,
   },
   formContainer: {
     width: '100%',
-    maxWidth: isDesktop ? 500 : isMobile ? '100%' : 460,
+    maxWidth: isDesktop ? 460 : '100%',
     alignSelf: 'center',
-    backgroundColor: isMobile ? 'transparent' : Colors.card,
-    borderRadius: isMobile ? 0 : 20,
-    borderWidth: isMobile ? 0 : 1,
-    borderColor: isMobile ? 'transparent' : Colors.border,
-    padding: isDesktop ? 32 : isMobile ? 8 : 24,
-    shadowColor: isMobile ? 'transparent' : '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: isMobile ? 0 : 0.2,
-    shadowRadius: isMobile ? 0 : 12,
-    elevation: isMobile ? 0 : 6,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: isDesktop ? 32 : 20,
   },
   title: {
-    fontSize: isDesktop ? 32 : isMobile ? 24 : 26,
-    fontWeight: '900',
+    fontSize: isDesktop ? 22 : 20,
+    fontWeight: '800',
     color: Colors.text,
     textAlign: 'center',
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: isDesktop ? 14 : isMobile ? 13 : 14,
+    fontSize: 13,
     color: Colors.secondaryText,
     textAlign: 'center',
-    marginTop: 6,
-    marginBottom: isDesktop ? 32 : isMobile ? 24 : 24,
+    marginTop: 4,
+    marginBottom: 20,
   },
   btn: {
     width: '100%',
-    marginTop: 10,
-    marginBottom: 20,
+    marginTop: 8,
+    marginBottom: 18,
   },
   signInRow: {
     flexDirection: 'row',
@@ -268,11 +282,11 @@ const getStyles = (Colors: any, isDesktop = false, isMobile = false) => StyleShe
     alignItems: 'center',
   },
   signInText: {
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.secondaryText,
   },
   signInLink: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     color: Colors.primaryLight,
   },

@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Platform } from 'react-native';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -18,6 +18,9 @@ import {
 import { useRouter } from 'expo-router';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { notificationService } from '../services/notificationService';
+import WebUserShell from '../components/web/WebUserShell';
+import WebAdminShell from '../components/web/admin/WebAdminShell';
+import { WebSettingsView } from '../components/web/WebAccountViews';
 
 const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -87,10 +90,41 @@ export default function SettingsScreen() {
   const handleAboutApp = () => {
     Alert.alert(
       'About CivicCare',
-      'CivicCare - Smart AI-Powered Civic Complaint Management.\nVersion 1.0.0 (Production)\n\nDeveloped in collaboration with Local Municipal Corporations.',
+      'CivicCare\nReport · Track · Resolve\nVersion 1.0.0\n\nMunicipal grievance redressal platform with photo-based reporting and real-time tracking.',
       [{ text: 'OK' }]
     );
   };
+
+  if (Platform.OS === 'web') {
+    const Shell = user?.role?.toLowerCase() === 'admin' ? WebAdminShell : WebUserShell;
+    return (
+      <Shell>
+        <WebSettingsView
+          lang={lang}
+          setLanguage={setLanguage}
+          darkMode={darkMode}
+          setDarkMode={setDarkMode}
+          notifications={notifications}
+          toggleNotifications={toggleNotifications}
+          userEmail={user?.email}
+          onBack={() => router.back()}
+          onRequestLogout={() => setLogoutVisible(true)}
+          Colors={Colors}
+          t={t}
+        />
+        <ConfirmDialog
+          visible={logoutVisible}
+          title="Sign Out"
+          message="Are you sure you want to sign out of CivicCare?"
+          confirmText="Sign Out"
+          cancelText="Cancel"
+          isDestructive
+          onConfirm={handleLogout}
+          onCancel={() => setLogoutVisible(false)}
+        />
+      </Shell>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>

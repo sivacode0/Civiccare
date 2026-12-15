@@ -26,6 +26,8 @@ import {
 } from 'lucide-react-native';
 import { Config } from '../constants/config';
 import { resolveImageUrl } from '../utils/image';
+import WebUserShell from '../components/web/WebUserShell';
+import { WebEditComplaintView } from '../components/web/WebSupportingViews';
 
 export default function EditComplaint() {
   // 1. ALL HOOKS FIRST
@@ -36,7 +38,8 @@ export default function EditComplaint() {
   const { user } = useAuth();
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: rawId } = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
 
   // Form Fields State
   const [title, setTitle] = useState('');
@@ -63,17 +66,21 @@ export default function EditComplaint() {
   const [locationError, setLocationError] = useState('');
 
   React.useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setError('No complaint ID was provided.');
+      setInitialLoading(false);
+      return;
+    }
     const fetchComplaint = async () => {
       try {
         const data = await complaintService.getComplaintById(id);
-        setTitle(data.title);
-        setDescription(data.description);
-        setCategory(data.category);
+        setTitle(data.title || '');
+        setDescription(data.description || '');
+        setCategory(data.category || 'Road Damage');
         setLocation(data.location || (data as any).address || '');
         if (data.latitude) setLatitude(Number(data.latitude));
         if (data.longitude) setLongitude(Number(data.longitude));
-        setPriority(data.priority as ComplaintPriority);
+        setPriority((data.priority as ComplaintPriority) || 'Medium');
         if (data.imageUri) setImageUri(data.imageUri);
       } catch (err) {
         setError(handleApiError(err));
@@ -91,7 +98,7 @@ export default function EditComplaint() {
   const gridGap = isDesktopWeb ? 24 : 16;
   const useTwoColumns = isDesktopWeb;
 
-  if (initialLoading) {
+  if (initialLoading && !(Platform.OS === 'web' && user?.role?.toLowerCase() !== 'admin')) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={{flex: 1, justifyContent: 'center', alignItems: 'center'}}>
@@ -234,7 +241,7 @@ export default function EditComplaint() {
     setLoading(true);
     try {
       let finalImageUri = imageUri;
-      if (imageUri && (imageUri.startsWith('file:') || imageUri.startsWith('blob:'))) {
+      if (imageUri && (imageUri.startsWith('file:') || imageUri.startsWith('blob:') || imageUri.startsWith('data:'))) {
         try {
           finalImageUri = await complaintService.uploadComplaintImage(imageUri);
         } catch (uploadErr: any) {
@@ -262,6 +269,47 @@ export default function EditComplaint() {
       setLoading(false);
     }
   };
+
+  if (Platform.OS === 'web' && user?.role?.toLowerCase() !== 'admin') {
+    return (
+      <WebUserShell>
+        <WebEditComplaintView
+          t={t}
+          Colors={Colors}
+          router={router}
+          initialLoading={initialLoading}
+          title={title}
+          setTitle={setTitle}
+          titleError={titleError}
+          clearTitleError={() => setTitleError('')}
+          description={description}
+          setDescription={setDescription}
+          descriptionError={descriptionError}
+          clearDescriptionError={() => setDescriptionError('')}
+          category={category}
+          setCategory={setCategory}
+          priority={priority}
+          location={location}
+          setLocation={setLocation}
+          locationError={locationError}
+          clearLocationError={() => setLocationError('')}
+          latitude={latitude}
+          longitude={longitude}
+          locationLoading={locationLoading}
+          handleGetCurrentLocation={handleGetCurrentLocation}
+          imageUri={imageUri}
+          setImageUri={setImageUri}
+          pickImageFromGallery={pickImageFromGallery}
+          takePhoto={takePhoto}
+          loading={loading}
+          error={error}
+          handleSubmit={handleSubmit}
+          categoryModalVisible={categoryModalVisible}
+          setCategoryModalVisible={setCategoryModalVisible}
+        />
+      </WebUserShell>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>

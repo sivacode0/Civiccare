@@ -10,24 +10,17 @@ describe('Notifications Integration', () => {
   let newComplaintId: string;
 
   beforeAll(async () => {
-    const emailA = `notif_user_a_${Date.now()}@example.com`;
+    const emailA = 'regtest_notif_a@example.com';
     await createTestUser(emailA, 'Password123!');
     userAToken = await login(emailA, 'Password123!');
 
-    const emailB = `notif_user_b_${Date.now()}@example.com`;
+    const emailB = 'regtest_notif_b@example.com';
     await createTestUser(emailB, 'Password123!');
     userBToken = await login(emailB, 'Password123!');
 
-    const emailAdmin = `notif_admin_${Date.now()}@example.com`;
-    // createTestUser endpoint might not support creating admin directly in tests, 
-    // but the backend uses the same signup, then we manually promote or use an existing admin.
-    // If not, we might need a workaround for status changes. Wait, in CivicCare, can a normal user update status? No.
-    // Let's assume we can create an admin or we test it differently.
-    // Let's try to just hit the update endpoint and see if the test utils have a way to make admin,
-    // or maybe the status endpoint is not fully protected from users.
-    // Wait, the status update in main.py: `@app.put("/complaints/{complaint_id}")`
-    // `current_user.role != "admin"` check is present.
-    // We will see if the test fails.
+    const emailAdmin = 'regtest_notif_admin@example.com';
+    await createTestUser(emailAdmin, 'Password123!', 'admin');
+    adminToken = await login(emailAdmin, 'Password123!');
   });
 
   test('unauthenticated user gets 401', async () => {

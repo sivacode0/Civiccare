@@ -28,6 +28,10 @@ import {
   Star
 } from 'lucide-react-native';
 import { Config } from '../constants/config';
+import WebUserShell from '../components/web/WebUserShell';
+import WebComplaintDetailsView from '../components/web/WebComplaintDetailsView';
+import WebAdminShell from '../components/web/admin/WebAdminShell';
+import WebAdminComplaintDetailsView from '../components/web/admin/WebAdminComplaintDetailsView';
 
 const STATUS_OPTIONS = [
   { label: 'Submitted', value: 'SUBMITTED' },
@@ -92,9 +96,9 @@ export default function ComplaintDetails() {
       setSelectedStatus(data.status);
       
       // If user is admin, fetch the other admin users for assignment
-      if (currentUser?.role === 'admin') {
+      if (currentUser?.role?.toLowerCase() === 'admin') {
         const usersData = await adminService.getUsers();
-        const adminUsers = usersData.filter(u => u.role === 'ADMIN');
+        const adminUsers = usersData.filter(u => u.role?.toLowerCase() === 'admin');
         setAdmins(adminUsers);
       }
     } catch (err) {
@@ -197,6 +201,58 @@ export default function ComplaintDetails() {
       return '';
     }
   };
+
+  if (Platform.OS === 'web' && currentUser?.role?.toLowerCase() !== 'admin') {
+    return (
+      <WebUserShell>
+        <WebComplaintDetailsView
+          complaint={complaint}
+          loading={loading}
+          error={error}
+          currentUser={currentUser}
+          onBack={() => router.back()}
+          onRetry={fetchDetails}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          rating={rating}
+          setRating={setRating}
+          result={result}
+          setResult={setResult}
+          comment={comment}
+          setComment={setComment}
+          feedbackLoading={feedbackLoading}
+          feedbackError={feedbackError}
+          submitFeedback={submitFeedback}
+          Colors={Colors}
+          t={t}
+        />
+      </WebUserShell>
+    );
+  }
+
+  if (Platform.OS === 'web' && currentUser?.role?.toLowerCase() === 'admin') {
+    return (
+      <WebAdminShell>
+        <WebAdminComplaintDetailsView
+          complaint={complaint}
+          loading={loading}
+          error={error}
+          onBack={() => router.back()}
+          onRetry={fetchDetails}
+          statusOptions={STATUS_OPTIONS}
+          selectedStatus={selectedStatus}
+          setSelectedStatus={setSelectedStatus}
+          admins={admins}
+          selectedAdminId={selectedAdminId}
+          setSelectedAdminId={setSelectedAdminId}
+          updating={updating}
+          onApplyChanges={handleAdminUpdate}
+          Colors={Colors}
+          t={t}
+        />
+      </WebAdminShell>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -350,41 +406,6 @@ export default function ComplaintDetails() {
               </View>
             );
           })()}
-
-          {/* AI Analysis Result */}
-          {complaint.ai && (
-            <View style={styles.aiContainer}>
-              <View style={styles.divider} />
-              <View style={styles.aiHeader}>
-                <ShieldCheck size={18} color={Colors.success} />
-                <Text style={styles.aiTitle}>AI Inferred Diagnostics</Text>
-              </View>
-              <View style={styles.aiCard}>
-                <View style={styles.aiGrid}>
-                  <View style={styles.aiGridItem}>
-                    <Text style={styles.aiLabel}>AI Category</Text>
-                    <Text style={styles.aiValue}>{complaint.ai.category || complaint.category}</Text>
-                  </View>
-                  <View style={styles.aiGridItem}>
-                    <Text style={styles.aiLabel}>Severity Level</Text>
-                    <Text style={[styles.aiValue, { color: getPriorityColor(complaint.ai.severity) }]}>
-                      {complaint.ai.severity || complaint.priority}
-                    </Text>
-                  </View>
-                  <View style={styles.aiGridItem}>
-                    <Text style={styles.aiLabel}>Confidence</Text>
-                    <Text style={styles.aiValue}>{complaint.ai.confidence}%</Text>
-                  </View>
-                </View>
-                {complaint.ai.recommendation ? (
-                  <View style={styles.aiRecRow}>
-                    <Text style={styles.aiRecLabel}>Resolution Recommendation:</Text>
-                    <Text style={styles.aiRecText}>{complaint.ai.recommendation}</Text>
-                  </View>
-                ) : null}
-              </View>
-            </View>
-          )}
 
           <View style={styles.divider} />
 

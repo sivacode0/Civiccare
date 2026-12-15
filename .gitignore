@@ -44,12 +44,26 @@ yarn-error.*
 __pycache__/
 *.pyc
 
-# SQLite databases
+# Databases & backups
 *.db
+*.sqlite
+*.sqlite3
+*.bak*
+*_bak*
 
-# Environment & logs
+# Environment & logs (preserve safe example templates)
 .env
+.env.*
+backend/.env
+backend/.env.*
+!.env.example
+!backend/.env.example
 *.log
 test_results.txt
 .artifacts/
+
+# Private uploads, scratch & ML datasets
+backend/uploads/
+scratch/
+CivicCare ML Datasets/
 

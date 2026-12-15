@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { User } from '../types/user';
@@ -74,20 +74,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               notificationService.syncPushToken();
             }
           } catch (error: any) {
-            console.error('Auth session restoration error:', error.message || error);
+            const status = error.response?.status;
+            const isNetworkError = !error.response; // no response = network/timeout error
             
-            // Only clear session if the server explicitly rejected the token (401/403) 
-            // or the user no longer exists in the DB (404)
-            const isAuthFailure = error.response && [401, 403, 404].includes(error.response.status);
-            
-            if (isAuthFailure) {
-              console.warn('Session expired or invalid. Logging out.');
+            if (isNetworkError) {
+              // Backend unreachable (wrong IP, offline, etc.) — keep the token,
+              // do NOT log the user out. They may just be on a different network.
+              console.warn(
+                '[AuthContext] Backend unreachable during session restore (network error). ' +
+                'Keeping stored token. Will retry on next API call.',
+                error.message
+              );
+              // Still set token in memory so next requests use it
+              setToken(storedToken);
+            } else if ([401, 403].includes(status)) {
+              // Server explicitly rejected the token — it is expired or invalid.
+              console.warn(`[AuthContext] Session rejected by server (HTTP ${status}). Logging out.`);
               await deleteTokenHelper();
               delete api.defaults.headers.common['Authorization'];
               setUser(null);
               setToken(null);
+            } else if (status === 404) {
+              // User account deleted from DB — clear session.
+              console.warn('[AuthContext] User account not found (HTTP 404). Logging out.');
+              await deleteTokenHelper();
+              delete api.defaults.headers.common['Authorization'];
+              setUser(null);
+              setToken(null);
+            } else {
+              // Any other error (500, etc.) — keep token, don't log out.
+              console.error(`[AuthContext] Unexpected error restoring session (HTTP ${status ?? 'unknown'}):`, error.message);
+              setToken(storedToken);
             }
           }
+
         }
       } catch (error) {
         console.error('Error restoring auth session:', error);
@@ -98,6 +118,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     initializeAuth();
   }, []);
+
+  // Retry session restoration seamlessly if a stored token exists but initial boot hit a temporary network outage
+  useEffect(() => {
+    if (loading || user || !token) return;
+
+    let cancelled = false;
+    const retryRestore = async () => {
+      try {
+        api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+        const response = await api.get('/users/me');
+        if (!cancelled) {
+          setUser(response.data);
+          if (Platform.OS !== 'web') {
+            notificationService.syncPushToken();
+          }
+        }
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (!cancelled && (status === 401 || status === 403 || status === 404)) {
+          await deleteTokenHelper();
+          delete api.defaults.headers.common['Authorization'];
+          setUser(null);
+          setToken(null);
+        }
+      }
+    };
+
+    const retryTimer = setTimeout(retryRestore, 5000);
+    const appStateSub = Platform.OS !== 'web'
+      ? AppState.addEventListener('change', (state) => {
+          if (state === 'active') retryRestore();
+        })
+      : null;
+
+    return () => {
+      cancelled = true;
+      clearTimeout(retryTimer);
+      appStateSub?.remove();
+    };
+  }, [loading, user, token]);
 
   const login = async (email: string, password: string) => {
     const data = await authService.login(email, password);

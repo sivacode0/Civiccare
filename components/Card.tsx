@@ -41,19 +41,14 @@ export default function Card({
 
 const getStyles = (Colors: any) => StyleSheet.create({
   card: {
-    borderRadius: 16,
+    borderRadius: 12, // Modest corner radius per Style 8
     padding: 16,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
     marginBottom: 12,
   },
   primaryCard: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.surface, // Clean white in light, secondary navy in dark
   },
   secondaryCard: {
     backgroundColor: Colors.secondaryCard,

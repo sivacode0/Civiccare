@@ -11,6 +11,7 @@ import {
   Dimensions,
   Platform,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -31,19 +32,25 @@ import {
   Filter,
 } from 'lucide-react-native';
 import { Colors } from '../../constants/colors';
+import { CivicPalette, Radius, Shadows, Typography } from '../../constants/theme';
 import AdminLayout from '../../components/AdminLayout';
 import Avatar from '../../components/Avatar';
+import { formatReadableLocation } from '../../utils/complaintPresentation';
 import { adminService, CriticalIncident, CriticalIncidentDetails } from '../../services/adminService';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 import { useAdminAlerts } from '../../context/AdminAlertContext';
+import WebAdminShell from '../../components/web/admin/WebAdminShell';
+import WebAdminCriticalIncidentsView from '../../components/web/admin/WebAdminCriticalIncidentsView';
 
 const { width } = Dimensions.get('window');
 const isDesktop = Platform.OS === 'web' && width >= 768;
 
 export default function AdminCriticalIncidentsScreen() {
   const router = useRouter();
+  const { width: viewportWidth } = useWindowDimensions();
+  const isDesktopView = Platform.OS === 'web' && viewportWidth >= 768;
   const { token } = useAuth();
   const {
     incidents,
@@ -97,22 +104,52 @@ export default function AdminCriticalIncidentsScreen() {
     return true;
   });
 
+  if (Platform.OS === 'web') {
+    return (
+      <WebAdminShell>
+        <WebAdminCriticalIncidentsView
+          incidents={incidents}
+          filteredIncidents={filteredIncidents}
+          unacknowledgedCount={unacknowledgedCount}
+          filterMode={filterMode}
+          setFilterMode={setFilterMode}
+          audioEnabled={audioEnabled}
+          enableAudio={enableAudio}
+          onRefresh={refreshIncidents}
+          onAcknowledge={handleAcknowledge}
+          onOpenDetails={handleOpenDetails}
+          selectedIncidentId={selectedIncidentId}
+          onCloseDetails={() => setSelectedIncidentId(null)}
+          incidentDetails={incidentDetails}
+          loadingDetails={loadingDetails}
+          Colors={Colors}
+          router={router}
+        />
+      </WebAdminShell>
+    );
+  }
+
   return (
     <AdminLayout>
-      <ScrollView style={styles.container} contentContainerStyle={styles.contentPadding}>
+      <ScrollView
+        style={[styles.container, !isDesktopView && { backgroundColor: CivicPalette.background }]}
+        contentContainerStyle={[styles.contentPadding, !isDesktopView && { padding: 16, paddingBottom: 36 }]}
+      >
         {/* Header */}
-        <View style={styles.headerRow}>
+        <View style={[styles.headerRow, !isDesktopView && mobStyles.headerCard]}>
           <View>
             <View style={styles.titleWithBadge}>
-              <AlertOctagon size={28} color={Colors.error} />
-              <Text style={styles.pageTitle}>Critical Incidents</Text>
+              <AlertOctagon size={isDesktopView ? 28 : 22} color={CivicPalette.error} />
+              <Text style={[styles.pageTitle, !isDesktopView && mobStyles.pageTitle]}>Critical Incidents</Text>
               {unacknowledgedCount > 0 && (
-                <View style={styles.alertBadge}>
-                  <Text style={styles.alertBadgeText}>{unacknowledgedCount} ACTIVE</Text>
+                <View style={[styles.alertBadge, !isDesktopView && mobStyles.alertBadge]}>
+                  <Text style={[styles.alertBadgeText, !isDesktopView && mobStyles.alertBadgeText]}>
+                    {unacknowledgedCount} ACTIVE
+                  </Text>
                 </View>
               )}
             </View>
-            <Text style={styles.pageSubtitle}>
+            <Text style={[styles.pageSubtitle, !isDesktopView && mobStyles.pageSubtitle]}>
               Real-time emergency monitoring and administrative acknowledgment dispatch center.
             </Text>
           </View>
@@ -122,52 +159,88 @@ export default function AdminCriticalIncidentsScreen() {
             style={[
               styles.audioButton,
               audioEnabled ? styles.audioButtonActive : styles.audioButtonInactive,
+              !isDesktopView && mobStyles.audioButton,
             ]}
             onPress={enableAudio}
           >
             {audioEnabled ? (
               <>
-                <Volume2 size={18} color="#059669" />
-                <Text style={styles.audioButtonTextActive}>Audio Alerts ON</Text>
+                <Volume2 size={18} color={CivicPalette.success} />
+                <Text style={[styles.audioButtonTextActive, !isDesktopView && mobStyles.audioText]}>Audio Alerts ON</Text>
               </>
             ) : (
               <>
-                <VolumeX size={18} color="#DC2626" />
-                <Text style={styles.audioButtonTextInactive}>Enable Audio Alerts</Text>
+                <VolumeX size={18} color={CivicPalette.error} />
+                <Text style={[styles.audioButtonTextInactive, !isDesktopView && mobStyles.audioText]}>Enable Audio Alerts</Text>
               </>
             )}
           </TouchableOpacity>
         </View>
 
         {/* Filter Bar */}
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal={!isDesktopView}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.filterRow, !isDesktopView && mobStyles.filterRow]}
+          style={!isDesktopView ? { marginBottom: 16 } : undefined}
+        >
           <TouchableOpacity
-            style={[styles.filterChip, filterMode === 'UNACKNOWLEDGED' && styles.filterChipActive]}
+            style={[
+              styles.filterChip,
+              !isDesktopView && mobStyles.filterChip,
+              filterMode === 'UNACKNOWLEDGED' && (isDesktopView ? styles.filterChipActive : mobStyles.filterChipActive),
+            ]}
             onPress={() => setFilterMode('UNACKNOWLEDGED')}
           >
-            <Text style={[styles.filterChipText, filterMode === 'UNACKNOWLEDGED' && styles.filterChipTextActive]}>
+            <Text
+              style={[
+                styles.filterChipText,
+                !isDesktopView && mobStyles.filterChipText,
+                filterMode === 'UNACKNOWLEDGED' && (isDesktopView ? styles.filterChipTextActive : mobStyles.filterChipTextActive),
+              ]}
+            >
               Active Alerts ({incidents.filter(i => !i.critical_alert_acknowledged).length})
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.filterChip, filterMode === 'ACKNOWLEDGED' && styles.filterChipActive]}
+            style={[
+              styles.filterChip,
+              !isDesktopView && mobStyles.filterChip,
+              filterMode === 'ACKNOWLEDGED' && (isDesktopView ? styles.filterChipActive : mobStyles.filterChipActive),
+            ]}
             onPress={() => setFilterMode('ACKNOWLEDGED')}
           >
-            <Text style={[styles.filterChipText, filterMode === 'ACKNOWLEDGED' && styles.filterChipTextActive]}>
+            <Text
+              style={[
+                styles.filterChipText,
+                !isDesktopView && mobStyles.filterChipText,
+                filterMode === 'ACKNOWLEDGED' && (isDesktopView ? styles.filterChipTextActive : mobStyles.filterChipTextActive),
+              ]}
+            >
               Acknowledged ({incidents.filter(i => i.critical_alert_acknowledged).length})
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.filterChip, filterMode === 'ALL' && styles.filterChipActive]}
+            style={[
+              styles.filterChip,
+              !isDesktopView && mobStyles.filterChip,
+              filterMode === 'ALL' && (isDesktopView ? styles.filterChipActive : mobStyles.filterChipActive),
+            ]}
             onPress={() => setFilterMode('ALL')}
           >
-            <Text style={[styles.filterChipText, filterMode === 'ALL' && styles.filterChipTextActive]}>
+            <Text
+              style={[
+                styles.filterChipText,
+                !isDesktopView && mobStyles.filterChipText,
+                filterMode === 'ALL' && (isDesktopView ? styles.filterChipTextActive : mobStyles.filterChipTextActive),
+              ]}
+            >
               All Incidents ({incidents.length})
             </Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
 
         {/* Content Body */}
         {loading ? (
@@ -200,64 +273,86 @@ export default function AdminCriticalIncidentsScreen() {
                   key={incident.id}
                   style={[
                     styles.incidentCard,
-                    !isAck && styles.unackCardBorder,
+                    !isDesktopView && mobStyles.incidentCard,
+                    !isAck && (isDesktopView ? styles.unackCardBorder : mobStyles.unackCardBorder),
                   ]}
                 >
                   <View style={styles.cardHeader}>
                     <View style={styles.cardHeaderLeft}>
-                      <View style={[styles.typeBadge, isAck ? styles.ackBadge : styles.criticalBadge]}>
+                      <View
+                        style={[
+                          styles.typeBadge,
+                          isAck
+                            ? isDesktopView
+                              ? styles.ackBadge
+                              : mobStyles.ackBadge
+                            : isDesktopView
+                            ? styles.criticalBadge
+                            : mobStyles.criticalBadge,
+                        ]}
+                      >
                         <Text style={styles.typeBadgeText}>
-                          {isAck ? 'ACKNOWLEDGED' : '🚨 CRITICAL ALERT'}
+                          {isAck ? 'ACKNOWLEDGED' : isDesktopView ? '🚨 CRITICAL ALERT' : 'CRITICAL ALERT'}
                         </Text>
                       </View>
-                      <Text style={styles.complaintNum}>{incident.complaint_number}</Text>
+                      <Text style={[styles.complaintNum, !isDesktopView && mobStyles.complaintNum]}>
+                        {incident.complaint_number}
+                      </Text>
                     </View>
-                    <Text style={styles.timestampText}>
-                      {incident.timestamp ? new Date(incident.timestamp).toLocaleString() : ''}
+                    <Text style={[styles.timestampText, !isDesktopView && mobStyles.timestampText]}>
+                      {incident.timestamp ? new Date(incident.timestamp).toLocaleDateString() : ''}
                     </Text>
                   </View>
 
                   <View style={styles.cardBody}>
                     <View style={styles.mainInfoCol}>
-                      <Text style={styles.incidentTitle}>
+                      <Text style={[styles.incidentTitle, !isDesktopView && mobStyles.incidentTitle]}>
                         {incident.title || `Emergency Incident #${incident.id}`}
                       </Text>
                       {incident.description ? (
-                        <Text style={styles.incidentDesc} numberOfLines={2}>
+                        <Text style={[styles.incidentDesc, !isDesktopView && mobStyles.incidentDesc]} numberOfLines={2}>
                           {incident.description}
                         </Text>
                       ) : null}
 
                       <View style={styles.metaGrid}>
                         <View style={styles.metaItem}>
-                          <MapPin size={14} color="#6B7280" />
-                          <Text style={styles.metaText}>{incident.location || 'Location Not Specified'}</Text>
+                          <MapPin size={14} color={CivicPalette.secondaryText} />
+                          <Text style={[styles.metaText, !isDesktopView && mobStyles.metaText]} numberOfLines={1}>
+                            {isDesktopView
+                              ? incident.location || 'Location Not Specified'
+                              : formatReadableLocation(incident.location)}
+                          </Text>
                         </View>
                         <View style={styles.metaItem}>
-                          <Layers size={14} color="#6B7280" />
-                          <Text style={styles.metaText}>Category: {incident.category}</Text>
+                          <Layers size={14} color={CivicPalette.secondaryText} />
+                          <Text style={[styles.metaText, !isDesktopView && mobStyles.metaText]}>
+                            Category: {incident.category}
+                          </Text>
                         </View>
                       </View>
                     </View>
 
                     {/* Citizen Details Summary */}
-                    <View style={styles.citizenBox}>
+                    <View style={[styles.citizenBox, !isDesktopView && mobStyles.citizenBox]}>
                       <Avatar
                         imageUri={citizen?.profile_image}
                         name={citizen?.full_name || 'Citizen'}
                         size={40}
                       />
                       <View style={styles.citizenDetailsCol}>
-                        <Text style={styles.citizenName}>{citizen?.full_name || 'Anonymous Citizen'}</Text>
+                        <Text style={[styles.citizenName, !isDesktopView && mobStyles.citizenName]}>
+                          {citizen?.full_name || 'Anonymous Citizen'}
+                        </Text>
                         {citizen?.phone ? (
                           <View style={styles.citizenMetaRow}>
-                            <Phone size={12} color="#6B7280" />
+                            <Phone size={12} color={CivicPalette.secondaryText} />
                             <Text style={styles.citizenMetaText}>{citizen.phone}</Text>
                           </View>
                         ) : null}
                         {citizen?.email ? (
                           <View style={styles.citizenMetaRow}>
-                            <Mail size={12} color="#6B7280" />
+                            <Mail size={12} color={CivicPalette.secondaryText} />
                             <Text style={styles.citizenMetaText}>{citizen.email}</Text>
                           </View>
                         ) : null}
@@ -266,27 +361,37 @@ export default function AdminCriticalIncidentsScreen() {
                   </View>
 
                   {/* Card Actions */}
-                  <View style={styles.cardActionsRow}>
+                  <View style={[styles.cardActionsRow, !isDesktopView && mobStyles.cardActionsRow]}>
                     <TouchableOpacity
-                      style={styles.detailsBtn}
+                      style={[styles.detailsBtn, !isDesktopView && mobStyles.detailsBtn]}
                       onPress={() => handleOpenDetails(incident.id)}
                     >
-                      <Text style={styles.detailsBtnText}>Inspect Details</Text>
+                      <Text style={[styles.detailsBtnText, !isDesktopView && mobStyles.detailsBtnText]}>
+                        Inspect Details
+                      </Text>
                     </TouchableOpacity>
 
                     {!isAck ? (
                       <TouchableOpacity
-                        style={styles.ackBtn}
+                        style={[styles.ackBtn, !isDesktopView && mobStyles.ackBtn]}
                         onPress={() => handleAcknowledge(incident.id)}
                       >
                         <CheckCircle size={16} color="#FFFFFF" />
-                        <Text style={styles.ackBtnText}>Acknowledge Incident</Text>
+                        <Text style={[styles.ackBtnText, !isDesktopView && mobStyles.ackBtnText]}>
+                          Acknowledge
+                        </Text>
                       </TouchableOpacity>
                     ) : (
                       <View style={styles.ackedIndicator}>
-                        <CheckCircle size={16} color="#059669" />
-                        <Text style={styles.ackedText}>
-                          Acknowledged {incident.critical_alert_acknowledged_at ? new Date(incident.critical_alert_acknowledged_at).toLocaleTimeString() : ''}
+                        <CheckCircle size={16} color={CivicPalette.success} />
+                        <Text style={[styles.ackedText, !isDesktopView && { fontFamily: Typography.semiBold, color: CivicPalette.success }]}>
+                          Acknowledged{' '}
+                          {incident.critical_alert_acknowledged_at
+                            ? new Date(incident.critical_alert_acknowledged_at).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : ''}
                         </Text>
                       </View>
                     )}
@@ -901,5 +1006,149 @@ const styles = StyleSheet.create({
     color: '#059669',
     fontSize: 15,
     fontWeight: '700',
+  },
+});
+
+const mobStyles = StyleSheet.create({
+  headerCard: {
+    backgroundColor: CivicPalette.surface,
+    borderRadius: Radius.card,
+    borderWidth: 1,
+    borderColor: CivicPalette.border,
+    padding: 16,
+    marginBottom: 14,
+    gap: 12,
+    ...Shadows.card,
+  },
+  pageTitle: {
+    fontFamily: Typography.bold,
+    fontSize: 20,
+    color: CivicPalette.text,
+  },
+  pageSubtitle: {
+    fontFamily: Typography.regular,
+    fontSize: 13,
+    color: CivicPalette.secondaryText,
+    lineHeight: 18,
+  },
+  alertBadge: {
+    backgroundColor: CivicPalette.errorSoft,
+    borderColor: 'rgba(198, 40, 40, 0.30)',
+    borderRadius: Radius.pill,
+  },
+  alertBadgeText: {
+    fontFamily: Typography.bold,
+    color: CivicPalette.error,
+    fontSize: 11,
+  },
+  audioButton: {
+    alignSelf: 'flex-start',
+    borderRadius: Radius.md,
+  },
+  audioText: {
+    fontFamily: Typography.semiBold,
+  },
+  filterRow: {
+    marginBottom: 0,
+    gap: 8,
+    paddingRight: 8,
+  },
+  filterChip: {
+    backgroundColor: CivicPalette.surface,
+    borderWidth: 1,
+    borderColor: CivicPalette.border,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 38,
+  },
+  filterChipActive: {
+    backgroundColor: CivicPalette.primary,
+    borderColor: CivicPalette.primary,
+  },
+  filterChipText: {
+    fontFamily: Typography.medium,
+    fontSize: 13,
+    color: CivicPalette.secondaryText,
+  },
+  filterChipTextActive: {
+    fontFamily: Typography.semiBold,
+    color: '#FFFFFF',
+  },
+  incidentCard: {
+    backgroundColor: CivicPalette.surface,
+    borderRadius: Radius.card,
+    borderColor: CivicPalette.border,
+    padding: 16,
+    ...Shadows.card,
+  },
+  unackCardBorder: {
+    borderColor: CivicPalette.error,
+    borderWidth: 1.5,
+    backgroundColor: '#FFFBFB',
+  },
+  criticalBadge: {
+    backgroundColor: CivicPalette.error,
+  },
+  ackBadge: {
+    backgroundColor: CivicPalette.success,
+  },
+  complaintNum: {
+    fontFamily: Typography.semiBold,
+    fontSize: 13,
+    color: CivicPalette.secondaryText,
+  },
+  timestampText: {
+    fontFamily: Typography.regular,
+    fontSize: 12,
+    color: CivicPalette.secondaryText,
+  },
+  incidentTitle: {
+    fontFamily: Typography.semiBold,
+    fontSize: 16,
+    color: CivicPalette.text,
+  },
+  incidentDesc: {
+    fontFamily: Typography.regular,
+    fontSize: 13,
+    color: CivicPalette.secondaryText,
+    lineHeight: 19,
+  },
+  metaText: {
+    fontFamily: Typography.regular,
+    fontSize: 12,
+    color: CivicPalette.secondaryText,
+    flexShrink: 1,
+  },
+  citizenBox: {
+    backgroundColor: CivicPalette.background,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: CivicPalette.border,
+  },
+  citizenName: {
+    fontFamily: Typography.semiBold,
+    color: CivicPalette.text,
+  },
+  cardActionsRow: {
+    borderTopColor: CivicPalette.border,
+    gap: 10,
+  },
+  detailsBtn: {
+    borderColor: CivicPalette.border,
+    backgroundColor: CivicPalette.surface,
+    borderRadius: Radius.md,
+  },
+  detailsBtnText: {
+    fontFamily: Typography.semiBold,
+    color: CivicPalette.text,
+  },
+  ackBtn: {
+    backgroundColor: CivicPalette.error,
+    borderRadius: Radius.md,
+  },
+  ackBtnText: {
+    fontFamily: Typography.semiBold,
+    color: '#FFFFFF',
   },
 });

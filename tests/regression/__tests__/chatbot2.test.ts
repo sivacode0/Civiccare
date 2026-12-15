@@ -7,11 +7,11 @@ describe('Chatbot 2.0 Phase 2 Smart Intent & Conversational Context', () => {
   let userBToken: string;
 
   beforeAll(async () => {
-    const emailA = `chat_a_${Date.now()}@example.com`;
+    const emailA = 'regtest_chat_a@example.com';
     await createTestUser(emailA, 'Password123!');
     userAToken = await login(emailA, 'Password123!');
 
-    const emailB = `chat_b_${Date.now()}@example.com`;
+    const emailB = 'regtest_chat_b@example.com';
     await createTestUser(emailB, 'Password123!');
     userBToken = await login(emailB, 'Password123!');
   });

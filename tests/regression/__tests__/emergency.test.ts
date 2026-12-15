@@ -3,7 +3,7 @@ import { apiClient, createTestUser, login } from '../test-utils';
 jest.setTimeout(30000);
 
 describe('Emergency Report Feature', () => {
-  const userEmail = `emergency_user_${Date.now()}@example.com`;
+  const userEmail = 'regtest_emergency_user@example.com';
   const userPassword = 'Password123!';
   let token: string;
   let complaintId: string;
@@ -69,7 +69,7 @@ describe('Emergency Report Feature', () => {
   });
 
   test('Another user cannot access the emergency complaint', async () => {
-    const otherEmail = `other_user_${Date.now()}@example.com`;
+    const otherEmail = 'regtest_other_user@example.com';
     const otherPassword = 'Password123!';
     await createTestUser(otherEmail, otherPassword);
     const otherToken = await login(otherEmail, otherPassword);

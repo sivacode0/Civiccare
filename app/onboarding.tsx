@@ -4,8 +4,9 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import Button from '../components/Button';
+import CivicCareLogo from '../components/CivicCareLogo';
 import { useRouter } from 'expo-router';
-import { AlertCircle, BrainCircuit, ShieldAlert } from 'lucide-react-native';
+import { FileText, MapPin, CheckCircle } from 'lucide-react-native';
 
 export default function Onboarding() {
   const { colors: Colors } = useTheme();
@@ -13,22 +14,22 @@ export default function Onboarding() {
 
   const ONBOARDING_SCREENS = [
     {
-      title: 'Report Problems Easily',
-      description: 'Capture and submit civic complaints such as road damage, water leaks, or overflowing garbage directly to authorities in seconds.',
-      icon: ShieldAlert,
+      title: 'Report Civic Issues Easily',
+      description: 'Capture photos, choose the appropriate category, and submit civic complaints such as road damage, garbage, or faulty street lights directly to municipal authorities.',
+      icon: FileText,
       iconColor: Colors.primaryLight,
     },
     {
-      title: 'Smart AI Analysis',
-      description: 'Our advanced AI automatically analyzes complaints to determine categories, priority levels, and routes them to the correct department.',
-      icon: BrainCircuit,
-      iconColor: Colors.success,
+      title: 'GPS Location & Emergency Alerts',
+      description: 'Attach photos, auto-detect GPS location, and report urgent municipal hazards directly to response teams.',
+      icon: MapPin,
+      iconColor: '#3B82F6',
     },
     {
       title: 'Track Until Resolved',
-      description: 'Receive real-time notifications on status updates, inspector allocations, and track the progress on a timeline until resolution.',
-      icon: AlertCircle,
-      iconColor: Colors.warning,
+      description: 'Follow transparent complaint resolution timelines with live notifications and real status tracking from submission to sign-off.',
+      icon: CheckCircle,
+      iconColor: Colors.success,
     },
   ];
 
@@ -58,21 +59,22 @@ export default function Onboarding() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Top Header Row */}
+      {/* Top Header Row with Logo */}
       <View style={styles.header}>
+        <CivicCareLogo size={32} showWordmark={true} />
         {currentIndex < ONBOARDING_SCREENS.length - 1 ? (
-          <TouchableOpacity onPress={handleSkip} activeOpacity={0.7}>
+          <TouchableOpacity onPress={handleSkip} activeOpacity={0.7} style={styles.skipBtn}>
             <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
         ) : (
-          <View />
+          <View style={{ width: 40 }} />
         )}
       </View>
 
       {/* Main Content */}
       <View style={styles.content}>
-        <View style={[styles.iconContainer, { backgroundColor: 'rgba(255, 255, 255, 0.03)', borderColor: Colors.border }]}>
-          <IconComponent size={64} color={currentScreen.iconColor} />
+        <View style={styles.iconContainer}>
+          <IconComponent size={48} color={currentScreen.iconColor} />
         </View>
 
         <Text style={styles.title}>{currentScreen.title}</Text>
@@ -96,8 +98,8 @@ export default function Onboarding() {
 
         {/* Action Button */}
         <Button 
-          title={currentIndex === ONBOARDING_SCREENS.length - 1 ? 'Get Started' : 'Next'} 
-          onPress={handleNext}
+          title={currentIndex === ONBOARDING_SCREENS.length - 1 ? 'Get Started' : 'Continue'} 
+          onPress={handleNext} 
           style={styles.actionBtn}
         />
       </View>
@@ -111,61 +113,70 @@ const getStyles = (Colors: any) => StyleSheet.create({
     backgroundColor: Colors.background,
   },
   header: {
-    height: 60,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  skipBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
   },
   skipText: {
-    fontSize: 16,
-    fontWeight: '700',
     color: Colors.secondaryText,
+    fontSize: 13,
+    fontWeight: '600',
   },
   content: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 32,
-    gap: 24,
+    paddingHorizontal: 28,
   },
   iconContainer: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 96,
+    height: 96,
+    borderRadius: 20,
+    backgroundColor: Colors.surface,
     borderWidth: 1,
+    borderColor: Colors.border,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 28,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '900',
+    fontSize: 22,
+    fontWeight: '800',
     color: Colors.text,
     textAlign: 'center',
-    letterSpacing: -0.5,
+    marginBottom: 10,
+    letterSpacing: -0.4,
   },
   description: {
-    fontSize: 16,
+    fontSize: 14,
     color: Colors.secondaryText,
     textAlign: 'center',
-    lineHeight: 24,
+    lineHeight: 22,
+    maxWidth: 320,
   },
   footer: {
     paddingHorizontal: 24,
-    paddingBottom: 40,
-    gap: 32,
-    alignItems: 'center',
+    paddingBottom: 28,
+    gap: 20,
   },
   dotsRow: {
     flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
     gap: 8,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: Colors.secondaryCard,
+    backgroundColor: Colors.border,
   },
   activeDot: {
     width: 24,
